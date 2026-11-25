@@ -1,0 +1,19 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LuaJIT
+        run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: Tests
+        run: luajit tests/test_chatarchive.lua
+      - name: Tests across a daylight-saving change
+        run: TZ=America/New_York luajit tests/test_chatarchive.lua
+      - name: Release zip
+        run: python3 tools/package.py

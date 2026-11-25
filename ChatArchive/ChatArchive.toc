@@ -1,0 +1,19 @@
+## Interface: 120105, 50504, 38002, 20506, 16001, 11509
+## Title: ChatArchive
+## Title-zhCN: 聊天档案
+## Notes: Keeps the chat you choose across sessions and characters: search it by text, sender, channel and date, with clickable names and links. Adds a blacklist, good deeds and notes on players, marked in chat and on nameplates.
+## Notes-zhCN: 跨会话、跨角色保存你选择的聊天：按关键词、发言人、频道、日期搜索，名字和链接可直接点击。提供黑名单、好人记录和记事，在聊天框和血条上标记。
+## Author: kelu
+## Version: 1.0.0
+## X-License: GPL-3.0-or-later
+## IconTexture: Interface\Icons\INV_Misc_Note_02
+## SavedVariables: ChatArchiveDB
+## AddonCompartmentFunc: ChatArchive_OnAddonCompartmentClick
+
+Locale.lua
+Store.lua
+Query.lua
+Social.lua
+Plates.lua
+Share.lua
+UI.lua

@@ -1,0 +1,627 @@
+-- A minimal WoW client for loading ChatArchive under luajit: frames, events, timers,
+-- secret values and the Blizzard link helpers the addon calls.
+local W = {}
+
+-- The fake's own code keeps Lua's type(); the addon gets the client's, which calls a secret a string.
+local type = type
+
+local ADDON_DIR = (arg and arg[0] or ""):match("^(.*)/tests/") or "."
+-- CHATARCHIVE_DIR runs the suite against another copy of the addon, such as an unzipped release.
+ADDON_DIR = os.getenv("CHATARCHIVE_DIR") or (ADDON_DIR .. "/ChatArchive")
+
+-- The addon's files in TOC order.
+local function TocFiles()
+    local files = {}
+    for line in io.lines(ADDON_DIR .. "/ChatArchive.toc") do
+        if line:match("%.lua%s*$") and not line:match("^#") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
+    end
+    return files
+end
+
+-- A secret behaves like the client's: any use other than passing it along errors.
+local function Forbidden() error("secret value used", 2) end
+local SECRET_MT = {
+    __index = Forbidden, __newindex = Forbidden, __concat = Forbidden, __len = Forbidden,
+    __lt = Forbidden, __le = Forbidden, __call = Forbidden, __eq = Forbidden,
+}
+function W.Secret() return setmetatable({}, SECRET_MT) end
+local function IsSecret(v) return type(v) == "table" and getmetatable(v) == SECRET_MT end
+
+local frames, timers
+
+local function NewObject(kind, name)
+    local o = {
+        kind = kind, scripts = {}, hooks = {}, events = {}, shown = true,
+        text = "", checked = false, messages = {}, children = {},
+        points = {}, width = 0, height = 0, parent = false, lines = {}, history = {}, hyperlink = false,
+        title = "", maxLetters = 0,
+    }
+    local methods = {}
+    function methods:SetScript(s, f) self.scripts[s] = f end
+    function methods:GetScript(s) return self.scripts[s] end
+    function methods:HookScript(s, f) self.hooks[s] = self.hooks[s] or {}; table.insert(self.hooks[s], f) end
+    function methods:RegisterEvent(e) self.events[e] = true end
+    function methods:UnregisterEvent(e) self.events[e] = nil end
+    function methods:Show() local was = self.shown; self.shown = true; if not was then W.Run(self, "OnShow") end end
+    function methods:Hide() self.shown = false end
+    function methods:IsShown() return self.shown end
+    function methods:SetShown(v) if v then self:Show() else self:Hide() end end
+    function methods:SetText(t)
+        self.text = t or ""
+        table.insert(self.history, self.text)
+    end
+    function methods:GetText() return self.text end
+    function methods:GetTextWidth() return 7 * #(self.text or "") end
+    function methods:HasFocus() return false end
+    function methods:SetChecked(v) self.checked = v and true or false end
+    function methods:GetChecked() return self.checked end
+    function methods:AddMessage(m, r, g, b) table.insert(self.messages, { text = m, r = r, g = g, b = b }) end
+    function methods:Clear() self.messages = {} end
+    function methods:CreateFontString() return NewObject("FontString") end
+    function methods:SetupMenu(generator) self.menuGenerator = generator end
+    function methods:SetTitle(t) self.title = t end
+    function methods:SetMaxLetters(n) self.maxLetters = n end
+    function methods:GetMaxLetters() return self.maxLetters end
+    function methods:Insert(s) self.text = (self.text or "") .. s end
+    function methods:AddLine(text) table.insert(self.lines, text) end
+    function methods:ClearLines() self.lines = {} end
+    function methods:SetPoint(point, rel, relPoint, x, y)
+        table.insert(self.points, { point = point, rel = rel, relPoint = relPoint, x = x, y = y })
+    end
+    function methods:ClearAllPoints() self.points = {} end
+    function methods:SetAlpha(a) self.alpha = a end
+    function methods:GetAlpha() return self.alpha or 1 end
+    function methods:IsMouseOver() return self.mouseOver == true end
+    function methods:SetSize(w, h) self.width, self.height = w, h end
+    function methods:SetWidth(w) self.width = w end
+    function methods:GetWidth() return self.width end
+    function methods:GetParent() return self.parent end
+    function methods:CreateTexture()
+        local texture = NewObject("Texture")
+        texture.parent = self
+        return texture
+    end
+    function methods:SetTexture(file) self.file = file end
+    function methods:CreateAnimationGroup() return NewObject("AnimationGroup") end
+    function methods:CreateAnimation() return NewObject("Animation") end
+    function methods:ItemRefSetHyperlink(link)
+        self.hyperlink = link
+        self.shown = true
+    end
+    methods.SetHyperlink = methods.ItemRefSetHyperlink
+    if kind == "CheckButton" then o.Text = NewObject("FontString") end
+    -- Any other method is a no-op, except those the client being modelled lacks.
+    setmetatable(o, { __index = function(_, k)
+        if W.absent[k] then return nil end
+        return methods[k] or function() end
+    end })
+    if name then _G[name] = o end
+    table.insert(frames, o)
+    return o
+end
+
+function W.Run(obj, script, ...)
+    if obj.scripts[script] then obj.scripts[script](obj, ...) end
+    for _, f in ipairs(obj.hooks[script] or {}) do f(obj, ...) end
+end
+
+function W.Fire(event, ...)
+    for _, f in ipairs(frames) do
+        if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+
+-- Runs the timers due within a minute, and those they start, until none is left; longer ones (waits
+-- for another player) only run when W.FlushTimers(true) says that time has passed.
+function W.FlushTimers(includeLong)
+    local ran = true
+    while ran do
+        ran = false
+        local batch = timers
+        timers = {}
+        for _, t in ipairs(batch) do
+            if t.delay < 60 or includeLong then
+                ran = true
+                if not t.cancelled then t.fn() end
+            else
+                table.insert(timers, t)
+            end
+        end
+    end
+end
+
+-- Mimics LinkUtil.FormatLink.
+local function FormatLink(linkType, text, ...)
+    local parts = { linkType }
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    return "|H" .. table.concat(parts, ":") .. "|h" .. text .. "|h"
+end
+
+-- SavedVariables as the client writes them: plain data only, secrets become nil.
+local function Persist(v)
+    if IsSecret(v) then return nil end
+    if type(v) ~= "table" then
+        assert(type(v) ~= "function", "function in saved variables")
+        return v
+    end
+    local out = {}
+    for k, val in pairs(v) do out[Persist(k)] = Persist(val) end
+    return out
+end
+
+W.now = os.time({ year = 2026, month = 11, day = 20, hour = 21, min = 0, sec = 0 })
+W.friends = {}
+W.sendResults = {}
+-- Addon whispers in flight between the fake's players; they survive switching who is logged in.
+W.addonOut = {}
+
+-- The client modelled: "forever" (the default), "retail" or "classic" (every classic client), from what
+-- tools/check_api.py found differs between them in Blizzard's interface source.
+function W.RealmClient() return W.client == "retail" or W.client == "classic" end
+
+-- The logged-in player's name as other players' clients see it (addon message senders, whisper targets).
+function W.CurrentName()
+    if W.RealmClient() then
+        local name = W.player or "林风"
+        return name:find("-", 1, true) and name or name .. "-" .. (W.realm or "影之哀伤")
+    end
+    return W.player or (W.regional == false and "林风-影之哀伤" or "林风 远行")
+end
+
+-- PARTY_INVITE_REQUEST as the modelled client sends it: Forever has isCrossShard before the GUID.
+function W.Invite(name, guid)
+    if W.client == "classic" then
+        W.Fire("PARTY_INVITE_REQUEST", name, false, false, false, true, false, guid)
+    elseif W.client == "retail" then
+        W.Fire("PARTY_INVITE_REQUEST", name, false, false, false, true, false, guid, false)
+    else
+        W.Fire("PARTY_INVITE_REQUEST", name, false, false, false, true, false, false, guid, false)
+    end
+end
+
+-- Plain tables as a Lua literal (the fake codec's "CBOR").
+function W.Serialize(value)
+    local t = type(value)
+    if t == "string" then return ("%q"):format(value) end
+    if t == "number" or t == "boolean" then return tostring(value) end
+    if t ~= "table" then return "nil" end
+    local parts = {}
+    for k, v in pairs(value) do parts[#parts + 1] = "[" .. W.Serialize(k) .. "]=" .. W.Serialize(v) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- Hands the addon whispers addressed to the player logged in now to their client, from who sent them.
+function W.Deliver()
+    local me, mine, rest = W.CurrentName(), {}, {}
+    for _, m in ipairs(W.addonOut) do table.insert(m.target == me and mine or rest, m) end
+    W.addonOut = rest
+    for _, m in ipairs(mine) do
+        W.Fire("CHAT_MSG_ADDON", m.prefix, m.message, m.chatType, m.from, m.target, 0, 0, "", 0)
+    end
+    W.FlushTimers()
+    return mine
+end
+W.absent = {}
+W.levels = {}
+W.races = {}
+W.party = {}
+W.lineGUIDs = {}
+W.friendList = {}
+W.units = {}
+W.who = {}
+W.itemRefCalls = {}
+W.prints = {}
+
+local function InstallGlobals()
+    frames, timers = {}, {}
+    W.itemRefCalls = {}
+    -- Only classic clients stack the chat bar in a layout, and only mainline ones have ItemRefSetHyperlink.
+    W.absent = W.client == "classic" and { ItemRefSetHyperlink = true } or { GetLayoutChildren = true }
+    _G.GetLocale = function() return W.locale or "zhCN" end
+    _G.time = function(t) if t then return os.time(t) end return W.now end
+    _G.date = os.date
+    _G.issecretvalue = IsSecret
+    _G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    _G.tinsert = table.insert
+    _G.CopyTable = function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
+    _G.print = function(...) table.insert(W.prints, table.concat({ ... }, " ")) end
+    _G.CreateFrame = function(kind, name, parent, template)
+        local o = NewObject(kind, name)
+        o.parent = parent
+        if template == "ButtonFrameTemplate" then o.Inset = NewObject("Frame") end
+        if template == "InputScrollFrameTemplate" then
+            o.EditBox = NewObject("EditBox")
+            o.EditBox.Instructions = NewObject("FontString")
+            o.CharCount = NewObject("FontString")
+        end
+        return o
+    end
+    _G.UIParent = NewObject("Frame")
+    _G.DEFAULT_CHAT_FRAME = NewObject("ScrollingMessageFrame")
+    DEFAULT_CHAT_FRAME.width = 430
+    _G.ChatFrame1ButtonFrame = NewObject("Frame")
+    _G.ChatFrameMenuButton = NewObject("DropdownButton")
+    _G.ChatArchiveChatButton = nil
+    _G.GameTooltip = NewObject("GameTooltip")
+    _G.ChatFontNormal = {}
+    _G.UISpecialFrames = {}
+    _G.StaticPopupDialogs = {}
+    _G.StaticPopup_Show = function(which, arg1, arg2, data)
+        W.popup = which
+        table.insert(W.popups, { which = which, arg1 = arg1, arg2 = arg2, data = data })
+    end
+    _G.SlashCmdList = {}
+    _G.MenuResponse = { Refresh = 2 }
+    _G.YES, _G.NO = "是", "否"
+    _G.IsShiftKeyDown = function() return false end
+    _G.C_Timer = {
+        After = function(delay, fn) table.insert(timers, { fn = fn, delay = delay or 0 }) end,
+        NewTimer = function(delay, fn)
+            local t = { fn = fn, delay = delay or 0 }
+            function t:Cancel() self.cancelled = true end
+            table.insert(timers, t)
+            return t
+        end,
+    }
+    -- Forever by default: region-unique "First Surname" names, no realm in chat senders, and UnitName
+    -- returning the player's name joined. W.regional = false models retail ("Name-Realm" senders).
+    _G.RegionalUniqueNamesEnabled = not W.RealmClient() and function() return W.regional ~= false end or nil
+    _G.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    _G.GetTime = function() return W.now end
+    _G.UnitFactionGroup = function() return W.faction or "Alliance" end
+    _G.GetMaxLevelForPlayerExpansion = function() return 60 end
+    _G.C_GuildInfo = { GuildRoster = function() end }
+    local function Unit(unit) return W.party[unit] or W.units[unit] end
+    _G.UnitExists = function(unit) return Unit(unit) ~= nil or unit == "player" end
+    _G.UnitIsPlayer = function(unit)
+        local u = Unit(unit)
+        if u then return not u.npc end
+        return unit == "player"
+    end
+    _G.UnitLevel = function(unit) local u = Unit(unit) return u and u.level or 0 end
+    _G.UnitName = function(unit)
+        local member = Unit(unit)
+        if member then return member.name, member.surname end
+        if W.unitNameSplit then return "林风", "远行" end
+        -- Realm clients: the player's own realm is never returned.
+        if W.RealmClient() then return (W.player or "林风"):match("^[^-]+") end
+        return W.player or (W.regional == false and "林风" or "林风 远行")
+    end
+    _G.UnitGUID = function(unit)
+        local member = Unit(unit)
+        if member then return member.guid end
+        -- The player's GUID carries their server's realm id (W.realmID); W.noPlayerGUID: not known at all,
+        -- W.guidLate: not until the player is in the world.
+        if unit == "player" and not W.noPlayerGUID and not (W.guidLate and not W.inWorld) then
+            return "Player-" .. (W.realmID or 4372) .. "-0000000A"
+        end
+    end
+    _G.IsInRaid = function() return false end
+    _G.GetNumSubgroupMembers = function()
+        local n = 0
+        while W.party["party" .. (n + 1)] do n = n + 1 end
+        return n
+    end
+    _G.GetNumGroupMembers = function() return 0 end
+    _G.ACCEPT, _G.CANCEL = "接受", "取消"
+    _G.ChatFrame1 = NewObject("ScrollingMessageFrame")
+    W.chatFrames = { ChatFrame1 }
+    _G.hooksecurefunc = function(name, fn)
+        local original = _G[name]
+        _G[name] = function(...)
+            local r = original(...)
+            fn(...)
+            return r
+        end
+    end
+    -- Whisper windows: a new chat frame each.
+    _G.FCF_OpenTemporaryWindow = function()
+        local chatFrame = NewObject("ScrollingMessageFrame")
+        table.insert(W.chatFrames, chatFrame)
+        return chatFrame
+    end
+    W.senderFilters, W.menuMods, W.popups = {}, {}, {}
+    _G.ChatFrameUtil = {
+        AddSenderNameFilter = function(cb) table.insert(W.senderFilters, cb) end,
+        ForEachChatFrame = function(fn) for _, f in ipairs(W.chatFrames) do fn(f) end end,
+    }
+    _G.Menu = { ModifyMenu = function(tag, cb)
+        W.menuMods[tag] = W.menuMods[tag] or {}
+        table.insert(W.menuMods[tag], cb)
+    end }
+    _G.type = function(v) if IsSecret(v) then return "string" end return type(v) end
+    _G.IsModifiedClick = function() return W.modified == true end
+    _G.IsControlKeyDown = function() return W.ctrl == true end
+    _G.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8,
+        AddOnMessageLockdown = 11, TargetOffline = 12 } }
+    -- A stand-in for CBOR, deflate and base64 with the same contract: round-trips plain tables, and
+    -- decoding anything else fails.
+    _G.C_EncodingUtil = {
+        SerializeCBOR = function(value) return W.Serialize(value) end,
+        DeserializeCBOR = function(text)
+            local chunk = assert(loadstring("return " .. text))
+            setfenv(chunk, {})
+            return chunk()
+        end,
+        CompressString = function(s) return "Z" .. s end,
+        DecompressString = function(s) assert(s:sub(1, 1) == "Z") return s:sub(2) end,
+        EncodeBase64 = function(s) return (s:gsub(".", function(c) return ("%02x"):format(c:byte()) end)) end,
+        DecodeBase64 = function(s)
+            assert(#s % 2 == 0 and not s:find("[^%x]"))
+            return (s:gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end))
+        end,
+    }
+    _G.MenuUtil = { CreateContextMenu = function(owner, generator) W.contextMenu = { owner = owner, generator = generator } end }
+    W.dropdowns = {}
+    -- Blizzard's player menu: records the context it would open the menu with.
+    _G.UnitPopup_OpenMenu = function(which, contextData)
+        table.insert(W.dropdowns, { which = which, name = contextData.name, chatFrame = contextData.chatFrame,
+            ownerFrame = contextData.ownerFrame, guid = contextData.guid })
+    end
+    -- Nameplates (W.ShowPlate): a forbidden one is withheld from addons, as the client does in instances.
+    W.plates, W.forbiddenPlates = {}, {}
+    _G.C_NamePlate = {
+        GetNamePlateForUnit = function(unit, includeForbidden)
+            if W.forbiddenPlates[unit] and not includeForbidden then return nil end
+            return W.plates[unit]
+        end,
+    }
+    _G.ItemRefTooltip = NewObject("GameTooltip")
+    ItemRefTooltip.shown = false
+    _G.C_FriendList = {
+        GetNumFriends = function() return #W.friendList end,
+        GetFriendInfoByIndex = function(i) return W.friendList[i] end,
+        GetNumWhoResults = function() return #W.who, #W.who end,
+        GetWhoInfo = function(i) return W.who[i] end,
+        -- Records the query; a test answers with W.who and WHO_LIST_UPDATE, as the server would.
+        SendWho = function(filter) table.insert(W.whoQueries, filter) end,
+    }
+    -- Realm clients name the realm (W.realm, 影之哀伤 unless set); Forever's is empty, as a live archive
+    -- shows. W.realmLate: the realm is unknown until the player is in the world.
+    W.whoQueries = {}
+    _G.WHO_TAG_EXACT = "n-"
+    -- Forever's names keep their surname apart in a /who query.
+    _G.C_NameUtil = not W.RealmClient() and { ReplaceSurnameSeparatorWithLinkSeparator = function(name) return (name:gsub(" ", "-")) end } or nil
+    _G.GetNormalizedRealmName = function()
+        if W.realmLate and not W.inWorld then return nil end
+        if not W.RealmClient() and W.regional ~= false then return "" end
+        return W.realm or "影之哀伤"
+    end
+    _G.Ambiguate = function(name) return (name:gsub("%-" .. (W.realm or "影之哀伤") .. "$", "")) end
+    -- What the client knows of a player: the class from test GUIDs like "Player-WARRIOR-9", the race from
+    -- W.races; real-looking GUIDs ("Player-4373-...") are players it knows nothing of.
+    local classNames = { WARRIOR = "战士", MAGE = "法师", ROGUE = "潜行者", HUNTER = "猎人" }
+    _G.GetPlayerInfoByGUID = function(guid)
+        local class = guid:match("^Player%-(%u+)")
+        local race = W.races[guid]
+        return class and classNames[class], class, race, race and "Human", 2, nil, nil
+    end
+    _G.GetCreatureDifficultyColor = function() return { r = 1, g = 0.5, b = 0 } end
+    _G.RAID_CLASS_COLORS = { MAGE = { colorStr = "ff3fc7eb" }, WARRIOR = { colorStr = "ffc69b6d" } }
+    _G.ChatTypeInfo = setmetatable({}, { __index = function() return { r = 1, g = 0.5, b = 0.25 } end })
+    -- Blizzard's own chat strings, in the client's language.
+    local english = W.locale == "enUS"
+    _G.CHAT_GUILD_GET = english and "|Hchannel:GUILD|h[Guild]|h %s: " or "|Hchannel:GUILD|h[公会]|h %s："
+    _G.CHAT_OFFICER_GET = english and "|Hchannel:OFFICER|h[Officer]|h %s: " or "|Hchannel:OFFICER|h[官员]|h %s："
+    _G.CHAT_PARTY_GET = english and "|Hchannel:PARTY|h[Party]|h %s: " or "|Hchannel:PARTY|h[小队]|h %s："
+    _G.CHAT_PARTY_LEADER_GET = english and "|Hchannel:PARTY|h[Party Leader]|h %s: " or "|Hchannel:PARTY|h[队长]|h %s："
+    _G.CHAT_RAID_GET = english and "|Hchannel:RAID|h[Raid]|h %s: " or "|Hchannel:RAID|h[团队]|h %s："
+    _G.CHAT_RAID_WARNING_GET = english and "[Raid Warning] %s: " or "[团队通知] %s："
+    _G.CHAT_INSTANCE_CHAT_GET = english and "|Hchannel:INSTANCE_CHAT|h[Instance]|h %s: " or "|Hchannel:INSTANCE_CHAT|h[副本]|h %s："
+    _G.CHAT_SAY_GET = english and "%s says: " or "%s说："
+    _G.CHAT_YELL_GET = english and "%s yells: " or "%s大喊："
+    _G.CHAT_WHISPER_GET = english and "%s whispers: " or "%s悄悄地说："
+    _G.CHAT_WHISPER_INFORM_GET = english and "To %s: " or "发送给%s："
+    _G.CHAT_BN_WHISPER_GET = english and "%s whispers: " or "%s悄悄地说："
+    _G.CHAT_BN_WHISPER_INFORM_GET = english and "To %s: " or "发送给%s："
+    _G.GetPlayerLink = function(name, text, lineID, chatType, chatTarget)
+        if lineID or chatType or chatTarget then
+            return FormatLink("player", text, name, lineID or 0, chatType or 0, chatTarget or "")
+        end
+        return FormatLink("player", text, name)
+    end
+    _G.GetBNPlayerLink = function(name, text, id, lineID, chatType, chatTarget)
+        return FormatLink("BNplayer", text, name, id, lineID or 0, chatType, chatTarget)
+    end
+    _G.SetItemRef = function(link, text, button, chatFrame)
+        table.insert(W.itemRefCalls, { link = link, text = text, button = button, frame = chatFrame })
+    end
+    _G.C_BattleNet = {
+        GetAccountInfoByID = function(id)
+            for _, f in ipairs(W.friends) do if f.sessionID == id then return { battleTag = f.battleTag } end end
+        end,
+        GetFriendAccountInfo = function(i)
+            local f = W.friends[i]
+            return f and { battleTag = f.battleTag, accountName = f.accountName, bnetAccountID = f.sessionID }
+        end,
+    }
+    _G.BNGetNumFriends = function() return #W.friends end
+    _G.C_ChatInfo = {
+        InChatMessagingLockdown = function() return W.lockdown == true end,
+        GetChatLineSenderGUID = function(id) return W.lineGUIDs[id] end,
+    }
+    C_ChatInfo.RegisterAddonMessagePrefix = function() return 0 end
+    -- W.sendResults: results to return for the next sends, in order (Success when empty).
+    C_ChatInfo.SendAddonMessage = function(prefix, message, chatType, target)
+        local result = table.remove(W.sendResults, 1) or 0
+        if result == 0 then
+            table.insert(W.addonOut, { prefix = prefix, message = message, chatType = chatType, target = target,
+                from = W.CurrentName() })
+        end
+        return result
+    end
+    _G.C_CreatureInfo = { GetClassInfo = function(id) return ({ [1] = { classFile = "WARRIOR" }, [8] = { classFile = "MAGE" } })[id] end }
+    if W.club then
+        _G.C_Club = W.ClubAPI()
+    else
+        _G.C_Club = nil
+    end
+end
+
+-- The guild's club, as far as levels need it: its members.
+function W.NewGuild()
+    W.club = { id = 900624845, members = {} }
+    _G.C_Club = W.ClubAPI()
+end
+
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = Copy(v) end
+    return c
+end
+
+function W.ClubAPI()
+    local club = W.club
+    local api = {}
+    function api.GetGuildClubId() return club.id end
+    function api.GetClubMembers()
+        local ids = {}
+        for i in ipairs(club.members or {}) do ids[#ids + 1] = i end
+        return ids
+    end
+    function api.GetMemberInfo(_, id) return Copy((club.members or {})[id]) end
+    return api
+end
+
+-- Loads the addon as the client does at login; `saved` is the ChatArchiveDB from a previous session.
+function W.Login(saved)
+    InstallGlobals()
+    _G.ChatArchiveDB = saved
+    _G.ChatArchiveFrame = nil
+    _G.ChatArchiveWarningFrame = nil
+    local ns = {}
+    for _, file in ipairs(TocFiles()) do
+        local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
+        chunk("ChatArchive", ns)
+    end
+    W.inWorld = false
+    W.Fire("ADDON_LOADED", "ChatArchive")
+    W.inWorld = true
+    W.Fire("PLAYER_LOGIN")
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    return ns
+end
+
+-- /reload: the client writes SavedVariables, then loads everything again.
+function W.Reload()
+    return W.Login(Persist(_G.ChatArchiveDB))
+end
+
+-- A nameplate appears for a unit in W.units (opts.forbidden: one the client keeps from addons); its unit
+-- frame and health bar container are the parts the client builds.
+function W.ShowPlate(unit, opts)
+    local plate = NewObject("Frame")
+    plate.UnitFrame = NewObject("Button")
+    plate.UnitFrame.HealthBarsContainer = NewObject("Frame")
+    W.forbiddenPlates[unit] = opts and opts.forbidden or nil
+    W.plates[unit] = plate
+    W.Fire("NAME_PLATE_UNIT_ADDED", unit)
+    return plate
+end
+
+function W.HidePlate(unit)
+    W.Fire("NAME_PLATE_UNIT_REMOVED", unit)
+    W.plates[unit] = nil
+end
+
+-- The frame the addon put on a unit's nameplate, if one is shown.
+function W.PlateMark(unit)
+    local plate = W.plates[unit]
+    for _, o in ipairs(frames) do
+        if plate and o.kind == "Frame" and o.parent == plate and o.shown then return o end
+    end
+end
+
+-- The icon files shown on a unit's nameplate, by what the addon drew on it.
+function W.PlateIcons(unit)
+    local plate, out = W.plates[unit], {}
+    if not plate then return out end
+    for _, o in ipairs(frames) do
+        local holder = o.parent
+        if o.kind == "Texture" and o.shown and holder and holder.shown and holder.parent == plate then
+            out[#out + 1] = (o.file or ""):match("([^\\]+)$")
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+-- CHAT_MSG_* with the payload positions the client uses.
+function W.Chat(event, text, sender, opts)
+    opts = opts or {}
+    W.Fire("CHAT_MSG_" .. event, text, sender, "", opts.channelName or "", "", "", opts.zoneChannelID or 0,
+        opts.channelIndex or 0, opts.channelBaseName or "", 0, opts.lineID or 1, opts.guid or "", opts.bnSenderID or 0)
+end
+
+function W.Slash(msg) SlashCmdList.CHATARCHIVE(msg) end
+
+-- The group warnings ChatArchive has shown on its own warning frame.
+function W.Warnings()
+    local frame = _G.ChatArchiveWarningFrame
+    return frame and frame.Text.history or {}
+end
+
+local function MenuRoot(items)
+    local root = {}
+    local function add(text, isSelected, onSelect, data)
+        table.insert(items, {
+            text = text,
+            selected = isSelected and isSelected(data) or false,
+            choose = function() return onSelect(data) end,
+        })
+    end
+    function root:CreateRadio(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
+    function root:CreateCheckbox(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
+    function root:CreateButton(text, onClick) add(text, nil, onClick) end
+    function root:CreateDivider() end
+    return root
+end
+
+-- Opens a dropdown's menu: its entries as { text, selected, choose }.
+function W.Menu(dropdown)
+    local items = {}
+    dropdown.menuGenerator(dropdown, MenuRoot(items))
+    return items
+end
+
+-- The context menu last opened with MenuUtil.CreateContextMenu, as { text, choose } entries.
+function W.ContextMenu()
+    local items = {}
+    W.contextMenu.generator(W.contextMenu.owner, MenuRoot(items))
+    return items
+end
+
+-- A Blizzard unit popup menu (tag "MENU_UNIT_FRIEND" ...) as addons see it: the entries they added.
+function W.UnitMenu(tag, contextData)
+    local items = {}
+    local root = MenuRoot(items)
+    for _, cb in ipairs(W.menuMods[tag] or {}) do cb(nil, root, contextData) end
+    return items
+end
+
+-- The sender name the chat frame shows after the addon filters (Blizzard's ProcessSenderNameFilters).
+function W.ChatName(event, decorated, sender, guid, lineID)
+    for _, cb in ipairs(W.senderFilters) do
+        local ok, out = pcall(cb, event, decorated, "text", sender, "", "", "", "", 0, 0, "", 0, lineID or 0, guid)
+        if ok and out ~= nil then decorated = out end
+    end
+    return decorated
+end
+
+function W.Choose(dropdown, text)
+    for _, item in ipairs(W.Menu(dropdown)) do
+        if item.text == text then return item.choose() end
+    end
+    error("no menu entry " .. text)
+end
+
+-- Lines shown in the archive window after pending searches finish.
+function W.Lines()
+    W.FlushTimers()
+    local out = {}
+    for _, m in ipairs(ChatArchiveFrame.Results.messages) do out[#out + 1] = m.text end
+    return out
+end
+
+return W

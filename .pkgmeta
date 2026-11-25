@@ -1,0 +1,13 @@
+package-as: ChatArchive
+
+# The addon is the ChatArchive folder inside the repository.
+move-folders:
+  ChatArchive/ChatArchive: ChatArchive
+
+ignore:
+  - tests
+  - tools
+  - dist
+  - README.md
+  - CURSEFORGE.md
+  - CHANGELOG.md
