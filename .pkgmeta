@@ -1,5 +1,10 @@
 package-as: ChatArchive
 
+# The release notes on CurseForge and GitHub; not packaged.
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 # The addon is the ChatArchive folder inside the repository.
 move-folders:
   ChatArchive/ChatArchive: ChatArchive
@@ -8,6 +13,9 @@ ignore:
   - tests
   - tools
   - dist
+  - art
+  - .github
   - README.md
+  - README.zh-CN.md
   - CURSEFORGE.md
   - CHANGELOG.md
