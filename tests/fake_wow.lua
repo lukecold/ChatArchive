@@ -76,6 +76,7 @@ local function NewObject(kind, name)
     function methods:SetWidth(w) self.width = w end
     function methods:GetWidth() return self.width end
     function methods:GetParent() return self.parent end
+    function methods:SetParent(parent) self.parent = parent end
     function methods:CreateTexture()
         local texture = NewObject("Texture")
         texture.parent = self
@@ -241,6 +242,19 @@ local function InstallGlobals()
     DEFAULT_CHAT_FRAME.width = 430
     _G.ChatFrame1ButtonFrame = NewObject("Frame")
     _G.ChatFrameMenuButton = NewObject("DropdownButton")
+    -- W.chatBarHidden: another UI hides the chat frame's button bar. W.daylight: Daylight UI's chat, which
+    -- hides it too, keeps the game's chat frames at alpha 0 and shows its own panel, which its plugin API
+    -- (DaylightUI.API, major 1) hands out; its Attach serves only frames it reports made, never the panel.
+    if W.chatBarHidden or W.daylight then ChatFrame1ButtonFrame.shown = false end
+    _G.DaylightUI = nil
+    if W.daylight then
+        local panel = NewObject("Frame", "DaylightUIChatPanel")
+        panel.width = 640
+        _G.DaylightUI = { API = { major = 1, minor = 17,
+            GetFrame = function(name) if name == "chat" then return panel end end,
+            Attach = function() return nil end,
+        } }
+    end
     _G.ChatArchiveChatButton = nil
     _G.GameTooltip = NewObject("GameTooltip")
     _G.ChatFontNormal = {}

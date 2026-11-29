@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Added compatibility with Daylight UI: the magnifying glass sits on its chat panel's top left corner,
+  and the archive opens above the chat.
+- When another UI hides the chat frame's button bar, the magnifying glass moves to the chat frame's
+  top right corner.
+
 ## 1.0.0
 
 First release, for retail, Mists of Pandaria Classic, Titan Reforged, Burning Crusade Classic Anniversary,

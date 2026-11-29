@@ -17,6 +17,7 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 - Results work like chat: click a name to whisper, right-click for the player menu, Shift-click for `/who`.
 - Guild and channel chat is shared between your characters in the same guild or channel.
 - Each server keeps its own history and message limit.
+- Works with Daylight UI's chat.
 
 **Player lists**
 - Blacklist, good deeds and notes: right-click a name, portrait or nameplate, or type a name.

@@ -54,6 +54,7 @@ local function fresh()
     W.client = nil
     W.realmLate = nil
     W.realm, W.realmID, W.noPlayerGUID, W.guidLate = nil, nil, nil, nil
+    W.daylight, W.chatBarHidden = nil, nil
     W.regional = nil
     W.unitNameSplit = nil
     W.club = nil
@@ -437,6 +438,37 @@ test("the chat frame's button bar opens the archive docked above the chat frame"
     DEFAULT_CHAT_FRAME.width = 700
     W.Run(button, "OnClick")
     eq(ChatArchiveFrame.width, 712, "as wide as a wide chat frame")
+end)
+
+test("with Daylight UI's chat, the button sits on its panel's top left corner and the archive opens above it", function()
+    fresh()
+    W.daylight = true
+    W.Login(nil)
+    W.FlushTimers()
+    local button = ChatArchiveChatButton
+    local panel = DaylightUI.API.GetFrame("chat")
+    eq(button.parent, panel, "shown and faded with Daylight UI's panel, not the game's hidden chat frame")
+    local point = button.points[#button.points]
+    eq(point.rel, panel)
+    eq(point.point .. ">" .. point.relPoint, "BOTTOMLEFT>TOPLEFT", "outside its tab row and its icons")
+    eq(button:IsShown(), true)
+    W.Run(button, "OnClick")
+    local anchor = ChatArchiveFrame.points[#ChatArchiveFrame.points]
+    eq(anchor.rel, panel, "docked above Daylight UI's chat")
+    eq(anchor.point .. ">" .. anchor.relPoint, "BOTTOMLEFT>TOPLEFT")
+    if anchor.y <= point.y + button.height then error("the archive must clear the button, to close it again") end
+    eq(ChatArchiveFrame.width, 640, "as wide as its panel")
+end)
+
+test("when another UI hides the chat frame's button bar, the button moves to the chat frame's corner", function()
+    fresh()
+    W.chatBarHidden = true
+    W.Login(nil)
+    W.FlushTimers()
+    local button = ChatArchiveChatButton
+    eq(button.parent, DEFAULT_CHAT_FRAME)
+    eq(button.points[#button.points].point, "TOPRIGHT")
+    W.chatBarHidden = nil
 end)
 
 test("settings replace the filters and results until Back is pressed", function()

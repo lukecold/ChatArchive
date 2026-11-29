@@ -38,6 +38,7 @@ OPTIONAL = {
     "ItemRefSetHyperlink": "mainline clients only; classic ones get SetHyperlink",
     "C_NameUtil": "Forever only, for surnames in a /who query; elsewhere the name goes as it is",
     "C_NameUtil.ReplaceSurnameSeparatorWithLinkSeparator": "Forever only, as C_NameUtil",
+    "DaylightUI": "another addon's plugin API (Daylight UI), used when it is loaded",
 }
 # Differences between clients in how something is called, and how the addon copes with each.
 REVIEWED = {

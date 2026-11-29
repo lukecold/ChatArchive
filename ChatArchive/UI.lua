@@ -499,10 +499,28 @@ end
 
 local MIN_WIDTH, HEIGHT = 500, 330
 
--- Sits on top of the default chat frame's tabs, as wide as the chat frame; re-docked on every open.
+-- Daylight UI's chat hides the chat frame's button bar, keeps the game's chat frames at alpha 0 and
+-- shows a panel of its own, which its plugin API hands out to dock to; nil without it.
+local function DaylightChat()
+    local API = type(DaylightUI) == "table" and DaylightUI.API
+    if type(API) ~= "table" or API.major ~= 1 or not API.GetFrame then return nil end
+    local ok, panel = pcall(API.GetFrame, "chat")
+    return ok and panel or nil
+end
+
+local DAYLIGHT_BUTTON = 20
+
+-- Sits on top of the default chat frame's tabs (or above Daylight UI's chat panel and the button on its
+-- corner), as wide; re-docked on every open.
 local function Dock()
     local chat = DEFAULT_CHAT_FRAME
     frame:ClearAllPoints()
+    local daylight = DaylightChat()
+    if daylight then
+        frame:SetSize(math.max(MIN_WIDTH, daylight:GetWidth() or 0), HEIGHT)
+        frame:SetPoint("BOTTOMLEFT", daylight, "TOPLEFT", 0, DAYLIGHT_BUTTON + 6)
+        return
+    end
     if not chat then
         frame:SetSize(MIN_WIDTH, HEIGHT)
         frame:SetPoint("CENTER")
@@ -769,6 +787,39 @@ local function CreateChatButton()
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- Where the button goes when the chat frame's button bar is not there to hold it: on Daylight UI's chat
+-- panel, just outside its top left corner (its tab row and icons fill the top edge, its whisper tiles rise
+-- at the top right); else, the bar hidden by another UI, in the chat frame's top right corner.
+local function PlaceChatButton()
+    local button = _G.ChatArchiveChatButton
+    if not button then return end
+    local daylight = DaylightChat()
+    local parent, point, relPoint, y, size
+    if daylight then
+        parent, point, relPoint, y, size = daylight, "BOTTOMLEFT", "TOPLEFT", 2, DAYLIGHT_BUTTON
+    elseif button:GetParent() and not button:GetParent():IsShown() and DEFAULT_CHAT_FRAME then
+        parent, point, relPoint, y, size = DEFAULT_CHAT_FRAME, "TOPRIGHT", "TOPRIGHT", 0, 24
+    else
+        return
+    end
+    button:SetParent(parent)
+    if button.SetIgnoreParentAlpha then button:SetIgnoreParentAlpha(false) end
+    button:SetScript("OnUpdate", nil)
+    button:SetAlpha(1)
+    button:SetSize(size, size)
+    button:ClearAllPoints()
+    button:SetPoint(point, parent, relPoint, 0, y)
+    button:Show()
+end
+
 local loginFrame = CreateFrame("Frame")
 loginFrame:RegisterEvent("PLAYER_LOGIN")
-loginFrame:SetScript("OnEvent", CreateChatButton)
+loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+loginFrame:SetScript("OnEvent", function(_, event, isLogin, isReload)
+    if event == "PLAYER_LOGIN" then
+        CreateChatButton()
+    elseif isLogin or isReload then
+        -- Other UIs dress the chat as they load: look once they have.
+        C_Timer.After(1, PlaceChatButton)
+    end
+end)
