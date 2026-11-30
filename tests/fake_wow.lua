@@ -77,6 +77,9 @@ local function NewObject(kind, name)
     function methods:GetWidth() return self.width end
     function methods:GetParent() return self.parent end
     function methods:SetParent(parent) self.parent = parent end
+    function methods:GetChildren() return unpack(self.children) end
+    function methods:GetFont() return self.fontFile or "Fonts\\ARHei.ttf", self.fontSize or 14, self.fontFlags or "" end
+    function methods:SetFont(file, size, flags) self.fontFile, self.fontSize, self.fontFlags = file, size, flags end
     function methods:CreateTexture()
         local texture = NewObject("Texture")
         texture.parent = self
@@ -229,6 +232,7 @@ local function InstallGlobals()
     _G.CreateFrame = function(kind, name, parent, template)
         local o = NewObject(kind, name)
         o.parent = parent
+        if type(parent) == "table" and type(parent.children) == "table" then table.insert(parent.children, o) end
         if template == "ButtonFrameTemplate" then o.Inset = NewObject("Frame") end
         if template == "InputScrollFrameTemplate" then
             o.EditBox = NewObject("EditBox")
@@ -246,13 +250,37 @@ local function InstallGlobals()
     -- hides it too, keeps the game's chat frames at alpha 0 and shows its own panel, which its plugin API
     -- (DaylightUI.API, major 1) hands out; its Attach serves only frames it reports made, never the panel.
     if W.chatBarHidden or W.daylight then ChatFrame1ButtonFrame.shown = false end
-    _G.DaylightUI = nil
+    _G.DaylightUI, W.skinned = nil, nil
     if W.daylight then
         local panel = NewObject("Frame", "DaylightUIChatPanel")
         panel.width = 640
+        -- It sets its own font on the game's chat frames. Its skin engine runs a plugin's skin as soon as
+        -- it is registered (the game is past login), with its kit; W.skinned records what the kit dressed.
+        DEFAULT_CHAT_FRAME:SetFont("Interface\\AddOns\\DaylightUI\\Media\\Fonts\\daylight.ttf", 15, "OUTLINE")
+        -- Its Kit.Auto dresses the controls under a window as they are now (W.skinned.controls).
+        W.skinned = { window = {}, auto = {}, controls = {} }
+        local function walk(f)
+            for _, c in ipairs(f.children) do
+                W.skinned.controls[c] = true
+                walk(c)
+            end
+        end
+        local Kit = {
+            Window = function(f) W.skinned.window[f] = true end,
+            Auto = function(f)
+                W.skinned.auto[f] = true
+                walk(f)
+            end,
+        }
+        local view = { RegisterSkin = function(addon, fn)
+            if addon ~= "ChatArchive" then return false end
+            fn(Kit)
+            return true
+        end }
         _G.DaylightUI = { API = { major = 1, minor = 17,
             GetFrame = function(name) if name == "chat" then return panel end end,
             Attach = function() return nil end,
+            For = function() return view end,
         } }
     end
     _G.ChatArchiveChatButton = nil
@@ -266,7 +294,7 @@ local function InstallGlobals()
     end
     _G.SlashCmdList = {}
     _G.MenuResponse = { Refresh = 2 }
-    _G.YES, _G.NO = "是", "否"
+    if W.locale == "enUS" then _G.YES, _G.NO = "Yes", "No" else _G.YES, _G.NO = "是", "否" end
     _G.IsShiftKeyDown = function() return false end
     _G.C_Timer = {
         After = function(delay, fn) table.insert(timers, { fn = fn, delay = delay or 0 }) end,
@@ -317,7 +345,7 @@ local function InstallGlobals()
         return n
     end
     _G.GetNumGroupMembers = function() return 0 end
-    _G.ACCEPT, _G.CANCEL = "接受", "取消"
+    if W.locale == "enUS" then _G.ACCEPT, _G.CANCEL = "Accept", "Cancel" else _G.ACCEPT, _G.CANCEL = "接受", "取消" end
     _G.ChatFrame1 = NewObject("ScrollingMessageFrame")
     W.chatFrames = { ChatFrame1 }
     _G.hooksecurefunc = function(name, fn)
@@ -404,7 +432,8 @@ local function InstallGlobals()
     _G.Ambiguate = function(name) return (name:gsub("%-" .. (W.realm or "影之哀伤") .. "$", "")) end
     -- What the client knows of a player: the class from test GUIDs like "Player-WARRIOR-9", the race from
     -- W.races; real-looking GUIDs ("Player-4373-...") are players it knows nothing of.
-    local classNames = { WARRIOR = "战士", MAGE = "法师", ROGUE = "潜行者", HUNTER = "猎人" }
+    local classNames = W.locale == "enUS" and { WARRIOR = "Warrior", MAGE = "Mage", ROGUE = "Rogue", HUNTER = "Hunter" }
+        or { WARRIOR = "战士", MAGE = "法师", ROGUE = "潜行者", HUNTER = "猎人" }
     _G.GetPlayerInfoByGUID = function(guid)
         local class = guid:match("^Player%-(%u+)")
         local race = W.races[guid]
@@ -571,6 +600,9 @@ end
 function W.Slash(msg) SlashCmdList.CHATARCHIVE(msg) end
 
 -- The group warnings ChatArchive has shown on its own warning frame.
+-- Every object made since login, for tests that read all of them.
+function W.Objects() return frames end
+
 function W.Warnings()
     local frame = _G.ChatArchiveWarningFrame
     return frame and frame.Text.history or {}

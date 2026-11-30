@@ -91,7 +91,7 @@ test("records every chosen channel and shows it like the chat frame", function()
     has(lines[6], "|Hplayer:路人-别的服|h[路人-别的服]|h说：你好")
     has(lines[8], "|Hplayer:吉安娜:0:0:Player-MAGE-2|h[|cff3fc7eb吉安娜|r]|h悄悄地说：在吗")
     has(lines[9], "发送给|Hplayer:吉安娜|h[吉安娜]|h：在的")
-    has(lines[10], "[交易] |Hplayer:商人|h[商人]|h: 收矿", "zone suffix dropped")
+    has(lines[10], "[交易] |Hplayer:商人|h[商人]|h：收矿", "zone suffix dropped, the colon as in the client's other lines")
     has(lines[11], "[MyGuildRP]")
     has(all, "官员会议")
 end)
@@ -902,6 +902,53 @@ local function note(name, text, lineID)
     record("note", name, text, lineID, "记下关于 " .. name .. " 的一件事")
 end
 
+test("with Daylight UI, ChatArchive's windows wear its look, and the lines its chat's font", function()
+    fresh()
+    W.daylight = true
+    W.Login(nil)
+    W.FlushTimers()
+    W.Run(ChatArchiveChatButton, "OnClick")
+    eq(W.skinned.window[ChatArchiveFrame], true, "Daylight UI's window shell")
+    eq(W.skinned.auto[ChatArchiveFrame], true, "its buttons, boxes, dropdowns and switches")
+    local file, size, flags = DEFAULT_CHAT_FRAME:GetFont()
+    for _, lines in ipairs({ ChatArchiveFrame.Results, ChatArchiveFrame.Blacklist.List }) do
+        eq(lines.fontFile, file, "the chat's font")
+        eq(lines.fontSize, size, "its size")
+        eq(lines.fontFlags, flags, "its outline")
+    end
+    eq(W.skinned.controls[ChatArchiveFrame.Reset], true)
+
+    W.Chat("CHANNEL", "有人吗", "路人 甲", { channelName = "5. 大脚世界频道", channelBaseName = "大脚世界频道" })
+    W.Run(ChatArchiveFrame.SettingsButton, "OnClick")
+    W.Run(ChatArchiveFrame.Settings, "OnShow")
+    local check = ChatArchiveFrame.Settings.channelChecks[1]
+    eq(check.label:GetText(), "大脚世界频道")
+    eq(W.skinned.controls[check], true, "a channel's switch made when the settings page opens")
+
+    ChatArchiveFrame:Hide()
+    DEFAULT_CHAT_FRAME:SetFont(file, 18, flags)
+    W.Run(ChatArchiveChatButton, "OnClick")
+    eq(ChatArchiveFrame.Results.fontSize, 18, "a changed chat size shows on the next open")
+
+    W.lineGUIDs[5] = "Player-4373-00000005"
+    note("某 人", "一件事", 5)
+    eq(W.skinned.window[ChatArchiveNoteDialog], true, "windows made later too")
+    W.Slash("share")
+    eq(W.skinned.window[ChatArchiveShareFrame], true)
+end)
+
+test("without Daylight UI the windows keep the game's look and font", function()
+    fresh()
+    DEFAULT_CHAT_FRAME:SetFont("Fonts\\ARHei.ttf", 16, "")
+    W.Slash("")
+    eq(ChatArchiveFrame:IsShown(), true)
+    for _, lines in ipairs({ ChatArchiveFrame.Results, ChatArchiveFrame.Blacklist.List }) do
+        eq(rawget(lines, "fontFile"), nil, "the game's chat font object, untouched")
+        eq(rawget(lines, "fontSize"), nil)
+    end
+    eq(W.skinned, nil)
+end)
+
 test("notes collect under a player, with a blue memo mark and every note on hover, and never warn", function()
     fresh()
     W.lineGUIDs[21] = "Player-MAGE-21"
@@ -1348,8 +1395,9 @@ local world = {}
 local function become(player)
     if W.current then world[W.current] = ChatArchiveDB end
     W.player, W.current = player, player
-    W.Login(world[player])
+    local ns = W.Login(world[player])
     W.FlushTimers()
+    return ns
 end
 
 local function newWorld()
@@ -1404,6 +1452,27 @@ local function hover(name, lineID)
     W.Run(ChatFrame1, "OnHyperlinkEnter", "player:" .. name .. ":" .. lineID .. ":SAY")
     return GameTooltip.lines
 end
+
+test("with Daylight UI, a share offer wears its look, and its preview the chat's font", function()
+    newWorld()
+    W.daylight = true
+    W.lineGUIDs[61] = "Player-4373-0000003D"
+    become("甲 一")
+    note("骗子 张三", "甲写的", 61)
+    W.Slash("share")
+    eq(W.skinned.controls[shareRow("骗子 张三")], true, "the share window's rows")
+    W.lineGUIDs[62] = "Player-4373-0000003E"
+    note("路过 李四", "新记的", 62)
+    eq(ChatArchiveShareFrame:IsShown(), true)
+    eq(W.skinned.controls[shareRow("新记的")], true, "and rows added while it is open")
+    tick("骗子 张三")
+    sendTo("乙 二")
+    become("乙 二")
+    W.Deliver()
+    eq(offer().lines[1], "[记事] 骗子 张三：甲写的")
+    eq(W.skinned.window[ChatArchiveShareOffer], true)
+    eq(ChatArchiveShareOffer.Preview.fontFile, (DEFAULT_CHAT_FRAME:GetFont()))
+end)
 
 test("a note passed from A to B and on to C is credited to who sent it, with the day it came; nothing comes back twice", function()
     newWorld()
@@ -1863,10 +1932,10 @@ test("the share item is not offered where a whisper cannot reach", function()
     become("甲 一")
     for _, which in ipairs({ "ENEMY_PLAYER", "FRIEND_OFFLINE" }) do
         for _, item in ipairs(W.UnitMenu("MENU_UNIT_" .. which, { name = "某 人", which = which })) do
-            if item.text == "把名单分享给 TA" then error("offered on " .. which) end
+            if item.text == "把名单分享给对方" then error("offered on " .. which) end
         end
     end
-    menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = "某 人", which = "FRIEND" }), "把名单分享给 TA")
+    menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = "某 人", which = "FRIEND" }), "把名单分享给对方")
 end)
 
 test("the share window opens from the lists page and, with the name filled in, from a player's menu", function()
@@ -1882,7 +1951,7 @@ test("the share window opens from the lists page and, with the name filled in, f
     W.Run(ChatArchiveShareFrame.Send, "OnClick")
     has(ChatArchiveShareFrame.Status:GetText(), "请至少勾选一个人或一条记录")
 
-    menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = "朋友 丁", lineID = 90 }), "把名单分享给 TA").choose()
+    menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = "朋友 丁", lineID = 90 }), "把名单分享给对方").choose()
     eq(ChatArchiveShareFrame.Recipient:GetText(), "朋友 丁")
 end)
 
@@ -1946,6 +2015,169 @@ test("an English client shows English throughout", function()
     if all:find("[\228-\233][\128-\191][\128-\191]") then error("Chinese text on an English client: " .. all) end
 end)
 
+-- Text as the player reads it: links, textures, atlases and colour codes taken out.
+local function Plain(text)
+    text = tostring(text):gsub("||", "\1")
+    text = text:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+        :gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    return (text:gsub("\1", "|"))
+end
+
+-- Everything ChatArchive shows in one session on this client: chat lines of each kind, the search window
+-- and each of its pages, the list dialog, player menus, tooltips, warnings, the share window and the offer
+-- the receiver sees, and its chat messages. fx: the session's names and words, in the client's language.
+local function ShownTexts(fx)
+    local texts = {}
+    local function gather(list) for _, t in ipairs(list) do texts[#texts + 1] = t end end
+    local function gatherMenu(items) for _, item in ipairs(items) do texts[#texts + 1] = item.text end end
+    local function gatherObjects()
+        for _, o in ipairs(W.Objects()) do
+            gather(rawget(o, "history") or {})
+            local title = rawget(o, "title")
+            if title and title ~= "" then texts[#texts + 1] = title end
+            for _, m in ipairs(rawget(o, "messages") or {}) do texts[#texts + 1] = m.text end
+            gather(rawget(o, "lines") or {})
+        end
+        gather(W.prints)
+    end
+
+    newWorld()
+    W.realm = fx.realm
+    local ns = become(fx.me)
+    local L = ns.L
+    W.lineGUIDs[71], W.lineGUIDs[72] = "Player-MAGE-71", "Player-ROGUE-72"
+    W.races["Player-MAGE-71"] = fx.race
+    W.Chat("SAY", fx.words, fx.friend, { lineID = 71, guid = "Player-MAGE-71" })
+    W.Chat("GUILD", fx.words, fx.friend, { lineID = 71, guid = "Player-MAGE-71" })
+    W.Chat("WHISPER", fx.words, fx.rogue, { lineID = 72, guid = "Player-ROGUE-72" })
+    W.Chat("WHISPER_INFORM", fx.words, fx.rogue)
+    W.Chat("CHANNEL", fx.words, fx.friend, { channelName = "2. " .. fx.channel, channelBaseName = fx.channel, zoneChannelID = 2 })
+    W.Fire("CHAT_MSG_SAY", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 9, W.Secret(), 0)
+
+    -- Each list from a name's menu, then the menu of a listed player.
+    gatherMenu(W.UnitMenu("MENU_UNIT_FRIEND", { name = fx.friend, lineID = 71 }))
+    for _, item in ipairs({ { L.GOOD_ADD, fx.friend, 71 }, { L.NOTE_ADD, fx.friend, 71 }, { L.BLACKLIST_ADD, fx.rogue, 72 } }) do
+        menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = item[2], lineID = item[3] }), item[1]).choose()
+        fillDialog(fx.words)
+    end
+    gatherMenu(W.UnitMenu("MENU_UNIT_FRIEND", { name = fx.friend, lineID = 71 }))
+    W.now = W.now + 86400
+    menuItem(W.UnitMenu("MENU_UNIT_FRIEND", { name = fx.friend, lineID = 71 }), L.NOTE_EDIT).choose()
+    fillDialog(fx.words .. "\n" .. fx.words .. "!")
+
+    -- A name typed on the lists page, which only the name identifies.
+    local panel = openBlacklist()
+    typeInto(panel.Name, fx.typed)
+    panel.Reason:SetText(fx.words)
+    W.Run(panel.Add, "OnClick")
+    W.Run(panel.Add, "OnClick")
+    for _, kind in ipairs({ "black", "good", "note" }) do W.Slash(kind) end
+
+    W.Slash("after:2026-13-45")
+    search("")
+    gatherMenu(W.Menu(ChatArchiveFrame.Channels))
+    gatherMenu(W.Menu(ChatArchiveFrame.Characters))
+    W.Run(ChatArchiveFrame.SettingsButton, "OnClick")
+    W.Run(ChatArchiveFrame.Settings, "OnShow")
+    texts[#texts + 1] = StaticPopupDialogs.CHATARCHIVE_CLEAR.text
+
+    gather(hover(fx.friend, 71))
+    GameTooltip.lines = {}
+    W.Run(ChatArchiveChatButton, "OnEnter")
+    gather(GameTooltip.lines)
+    W.Run(ChatArchiveChatButton, "OnClick", "RightButton")
+    gatherMenu(W.ContextMenu())
+
+    W.Fire("PARTY_INVITE_REQUEST", fx.rogue:match("^%S+"), false, false, false, true, false, false, "Player-ROGUE-72", false)
+    W.party.party1 = { name = fx.rogue:match("^%S+"), surname = fx.rogue:match("%s(.+)$"), guid = "Player-ROGUE-72" }
+    W.Fire("GROUP_ROSTER_UPDATE")
+    W.party.party1 = nil
+    W.Slash("help")
+
+    W.Slash("share")
+    W.Run(ChatArchiveShareFrame.Send, "OnClick")
+    tick(fx.friend)
+    sendTo(fx.other)
+    gatherObjects()
+
+    become(fx.other)
+    W.Deliver()
+    accept()
+    gatherObjects()
+    return texts
+end
+
+-- Commands and search keywords are the same on every client, as are /reload, Ctrl and PvP in the game.
+local SAME_IN_EVERY_LANGUAGE = {
+    cha = true, reload = true, ctrl = true, pvp = true,
+    black = true, good = true, note = true, share = true,
+    from = true, ["in"] = true, after = true, before = true,
+    guild = true, officer = true, party = true, raid = true, instance = true, whisper = true, bn = true,
+    say = true, yell = true, emote = true,
+}
+
+test("an English client shows no Chinese anywhere", function()
+    W.locale = "enUS"
+    local ok, texts = pcall(ShownTexts, { me = "Ada Lovelace", friend = "Bram Redfen", rogue = "Silas Crow",
+        other = "Cora Vale", typed = "Dirk Stone", channel = "Trade - City", realm = "Silvermoon",
+        race = "Human", words = "selling ore" })
+    W.locale = nil
+    if not ok then error(texts, 0) end
+    eq(#texts > 100, true, "the session showed a lot of text")
+    for _, text in ipairs(texts) do
+        if Plain(text):find("[\228-\233][\128-\191][\128-\191]") then error("Chinese on an English client: " .. text) end
+    end
+end)
+
+test("a Chinese client shows no English, except commands and the game's own terms", function()
+    local texts = ShownTexts({ me = "林风 远行", friend = "好心 人", rogue = "骗子 张三", other = "乙 二",
+        typed = "路人 甲", channel = "交易 - 暴风城", realm = "影之哀伤", race = "人类", words = "收矿" })
+    eq(#texts > 100, true, "the session showed a lot of text")
+    for _, text in ipairs(texts) do
+        for word in Plain(text):gmatch("%a+") do
+            if not SAME_IN_EVERY_LANGUAGE[word:lower()] then error("English \"" .. word .. "\" on a Chinese client: " .. text) end
+        end
+    end
+end)
+
+test("the AddOns list names and describes the addon in each client's language", function()
+    local toc = assert(io.open(ADDON .. "ChatArchive.toc")):read("*a")
+    local function field(name) return toc:match("\n## " .. name:gsub("%-", "%%-") .. ": ([^\n]*)") end
+    for _, name in ipairs({ "Title", "Notes" }) do
+        eq(field(name):find("[\228-\233][\128-\191][\128-\191]"), nil, name .. " in English")
+        for _, locale in ipairs({ "zhCN", "zhTW" }) do
+            local text = assert(field(name .. "-" .. locale), name .. "-" .. locale .. " missing")
+            eq(text:find("%a"), nil, name .. "-" .. locale .. " without English")
+        end
+    end
+end)
+
+-- WoW reads | as the start of an escape (|cAARRGGBB colour, |r its end, |T texture, |H link, |A atlas,
+-- |n line break); a | meant as text is written ||.
+test("a | in any text is one of WoW's escapes, or written || to show a |", function()
+    local ns = fresh()
+    local tables = { enUS = ns.Locales.enUS }
+    for locale, texts in pairs(ns.Locales.translations) do tables[locale] = texts end
+    for locale, texts in pairs(tables) do
+        for key, value in pairs(texts) do
+            local s, at, coloured = tostring(value):gsub("||", ""), 1, false
+            while true do
+                at = s:find("|", at, true)
+                if not at then break end
+                local c = s:sub(at + 1, at + 1)
+                if c == "c" and s:sub(at + 2, at + 9):match("^%x%x%x%x%x%x%x%x$") then
+                    coloured = true
+                elseif c == "r" and coloured then
+                    coloured = false
+                elseif not c:match("^[TtHhAan]$") then
+                    error(locale .. " " .. key .. " has a | WoW won't show: " .. s:sub(math.max(1, at - 12), at + 12))
+                end
+                at = at + 2
+            end
+        end
+    end
+end)
+
 test("slash help prints the syntax", function()
     fresh()
     W.prints = {}
@@ -1971,7 +2203,7 @@ test("an enemy player's portrait menu records them by their GUID, without the sh
     W.units.target = ENEMY
     local items = W.UnitMenu("MENU_UNIT_ENEMY_PLAYER", { unit = "target", name = "敌人", surname = "甲", which = "ENEMY_PLAYER" })
     for _, item in ipairs(items) do
-        if item.text == "把名单分享给 TA" then error("an addon whisper cannot reach the other faction") end
+        if item.text == "把名单分享给对方" then error("an addon whisper cannot reach the other faction") end
     end
     menuItem(items, "记一件好事")
     menuItem(items, "记一件事")

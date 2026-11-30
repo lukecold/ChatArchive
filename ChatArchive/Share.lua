@@ -366,6 +366,7 @@ local function BuildOffer()
     offerFrame:SetScript("OnHide", function() if offers[1] then Share.Decline() end end)
     tinsert(UISpecialFrames, "ChatArchiveShareOffer")
     offerFrame:Hide()
+    ns.UI.Skin(offerFrame)
 end
 
 function ShowOffer()
@@ -377,6 +378,7 @@ function ShowOffer()
     end
     if offerFrame.SetTitle then offerFrame:SetTitle(L.SHARE_OFFER_TITLE:format(offer.sender)) end
     offerFrame.Summary:SetText(Summary(offer.entries))
+    ns.UI.ChatFont(offerFrame.Preview)
     offerFrame.Preview:Clear()
     for _, line in ipairs(OfferLines(offer.entries)) do offerFrame.Preview:AddMessage(line) end
     offerFrame.Preview:ScrollToTop()
@@ -460,9 +462,11 @@ end
 
 function Refresh()
     local rows = Rows()
+    local made = false
     for i, row in ipairs(rows) do
         local widget = window.widgets[i]
         if not widget then
+            made = true
             widget = CreateFrame("CheckButton", nil, window.Content, "UICheckButtonTemplate")
             widget:SetSize(20, 20)
             widget.label = widget.Text or widget:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -491,6 +495,7 @@ function Refresh()
     end
     for i = #rows + 1, #window.widgets do window.widgets[i]:Hide() end
     window.Content:SetHeight(math.max(1, #rows * ROW_HEIGHT))
+    if made then ns.UI.Skin(window) end
 end
 
 -- Lists changed (an edit, a removal, an accepted share): the open window shows them as they are now.
@@ -567,6 +572,7 @@ local function Build()
         window:Hide()
     end)
     window:Hide()
+    ns.UI.Skin(window)
 end
 
 -- opts: recipient (prefilled), select = { kind = key } (players chosen up front, all their notes).

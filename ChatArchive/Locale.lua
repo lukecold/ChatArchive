@@ -183,7 +183,7 @@ local enUS = {
     SHARE_UNREADABLE = "%s sent lists that could not be read.",
 
     -- Slash command -----------------------------------------------------------------------------
-    SLASH_HELP = "/cha black | /cha good | /cha note | /cha share | /cha [words] [from:name] [in:guild|officer|party|raid|instance|whisper|bn|say|yell|emote|<channel>] [after:2026-11-01] [before:2026-11-20]",
+    SLASH_HELP = "/cha black || /cha good || /cha note || /cha share || /cha [words] [from:name] [in:guild||officer||party||raid||instance||whisper||bn||say||yell||emote||<channel>] [after:2026-11-01] [before:2026-11-20]",
 }
 
 local translations = {}
@@ -218,6 +218,7 @@ translations.zhCN = {
 
     -- Archived lines
     TO = "发送给 %s：",
+    CHANNEL_LINE = "[%s] %s：",
     SPEAKER_LINE = "%s：",
     UNKNOWN_BN = "战网好友",
     GAP = "有 %d 条消息未能记录：此处聊天受暴雪限制（首领战、副本或 PvP 比赛）。",
@@ -327,7 +328,7 @@ translations.zhCN = {
 
     -- Sharing lists
     SHARE_BUTTON = "分享",
-    SHARE_WITH = "把名单分享给 TA",
+    SHARE_WITH = "把名单分享给对方",
     SHARE_TITLE = "分享名单",
     SHARE_TO = "发给",
     SHARE_NOTE = "勾选要发送的人和记录。对方也要装聊天档案，并点击接受。",
@@ -357,7 +358,7 @@ translations.zhCN = {
     SHARE_UNREADABLE = "%s 发来的名单无法读取。",
 
     -- Slash command
-    SLASH_HELP = "/cha black（黑名单） | /cha good（好人记录） | /cha note（记事） | /cha share（分享名单） | /cha [关键词] [from:名字] [in:guild|officer|party|raid|instance|whisper|bn|say|yell|emote|<频道名>] [after:2026-11-01] [before:2026-11-20]",
+    SLASH_HELP = "/cha black（黑名单） || /cha good（好人记录） || /cha note（记事） || /cha share（分享名单） || /cha [关键词] [from:名字] [in:guild||officer||party||raid||instance||whisper||bn||say||yell||emote||<频道名>] [after:2026-11-01] [before:2026-11-20]",
 }
 
 -- Traditional Chinese clients read the Simplified text until a zhTW translation exists.

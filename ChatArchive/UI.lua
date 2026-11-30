@@ -273,9 +273,11 @@ local function BuildSettings(parent)
     panel:SetScript("OnShow", function(self)
         self.Stored:SetText(L.STORED:format(Store.ServerCount(), Store.Count()))
         for _, c in ipairs(self.channelChecks) do c:Hide() end
+        local made = false
         for i, name in ipairs(SortedChannels()) do
             local check = self.channelChecks[i]
             if not check then
+                made = true
                 check = CreateFrame("CheckButton", nil, self, "UICheckButtonTemplate")
                 check:SetSize(24, 24)
                 check.label = check.Text or check:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -289,6 +291,7 @@ local function BuildSettings(parent)
             check:SetChecked(not settings.skipChannels[name])
             check:Show()
         end
+        if made then UI.Skin(parent) end
     end)
     return panel
 end
@@ -499,13 +502,68 @@ end
 
 local MIN_WIDTH, HEIGHT = 500, 330
 
+-- Daylight UI's plugin API (major version 1); nil without it.
+local function DaylightAPI()
+    local API = type(DaylightUI) == "table" and DaylightUI.API
+    if type(API) ~= "table" or API.major ~= 1 then return nil end
+    return API
+end
+
 -- Daylight UI's chat hides the chat frame's button bar, keeps the game's chat frames at alpha 0 and
 -- shows a panel of its own, which its plugin API hands out to dock to; nil without it.
 local function DaylightChat()
-    local API = type(DaylightUI) == "table" and DaylightUI.API
-    if type(API) ~= "table" or API.major ~= 1 or not API.GetFrame then return nil end
+    local API = DaylightAPI()
+    if not API or not API.GetFrame then return nil end
     local ok, panel = pcall(API.GetFrame, "chat")
     return ok and panel or nil
+end
+
+-- Daylight UI's skin engine calls a plugin's skin once, with its kit; windows made later are dressed
+-- with the kept kit.
+local daylightKit, skinAsked, skinWaiting, skinned = nil, false, {}, {}
+
+local function Dress(window)
+    pcall(daylightKit.Window, window)
+    pcall(daylightKit.Auto, window)
+end
+
+-- Gives a ChatArchive window Daylight UI's window look; nothing without Daylight UI. Called again
+-- after the window makes new controls, it dresses those: Kit.Auto skips what it has dressed.
+function UI.Skin(window)
+    if daylightKit then
+        if skinned[window] then pcall(daylightKit.Auto, window) else Dress(window) end
+        skinned[window] = true
+        return
+    end
+    if skinned[window] then return end
+    local API = DaylightAPI()
+    if not API or not API.For then return end
+    skinned[window] = true
+    skinWaiting[#skinWaiting + 1] = window
+    if skinAsked then return end
+    skinAsked = true
+    local ok, me = pcall(API.For, "ChatArchive")
+    if not ok or type(me) ~= "table" or not me.RegisterSkin then return end
+    pcall(me.RegisterSkin, "ChatArchive", function(Kit)
+        daylightKit = Kit
+        for _, each in ipairs(skinWaiting) do Dress(each) end
+        skinWaiting = {}
+    end)
+end
+
+-- With Daylight UI's chat, lines in the font, size and outline it sets on the game's chat frames;
+-- called on every open. A ScrollingMessageFrame redraws every line on SetFont.
+function UI.ChatFont(...)
+    local chat = DEFAULT_CHAT_FRAME
+    if not DaylightChat() or not chat or not chat.GetFont then return end
+    local file, size, flags = chat:GetFont()
+    if type(file) ~= "string" or type(size) ~= "number" then return end
+    flags = flags or ""
+    for i = 1, select("#", ...) do
+        local lines = select(i, ...)
+        local f, s, fl = lines:GetFont()
+        if f ~= file or s ~= size or (fl or "") ~= flags then lines:SetFont(file, size, flags) end
+    end
 end
 
 local DAYLIGHT_BUTTON = 20
@@ -641,10 +699,12 @@ local function Build()
 
     frame:SetScript("OnShow", function()
         Dock()
+        UI.ChatFont(results, frame.Blacklist.List)
         UI.Refresh()
     end)
     UpdateChannelText()
     frame:Hide()
+    UI.Skin(frame)
 end
 
 -- Fills the search fields (slash command, tests) and runs the search.

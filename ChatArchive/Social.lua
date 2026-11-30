@@ -722,6 +722,7 @@ local function BuildDialog()
     end)
     dialog.Edit:SetScript("OnEscapePressed", function() dialog:Hide() end)
     dialog:Hide()
+    ns.UI.Skin(dialog)
 end
 
 local function ShowPrompt(kind, name, guid)

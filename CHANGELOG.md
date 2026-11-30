@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+- With Daylight UI, ChatArchive's windows take its window look (the archive, the note dialog, the share
+  window and share offers), and the archive's lines use the font Daylight UI gives the chat. Without
+  Daylight UI nothing changes.
+- Chinese clients: channel lines in the archive end the name with "：" like the game's other lines, and
+  the share item in a player's menu reads 「把名单分享给对方」.
+- Traditional Chinese clients show the addon's Chinese name and description in the AddOns list.
+- `/cha help` no longer drops the "r" of "raid" from its list of channels.
+
 ## 1.0.1
 
 - Added compatibility with Daylight UI: the magnifying glass sits on its chat panel's top left corner,
