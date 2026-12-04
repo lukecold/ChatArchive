@@ -26,6 +26,11 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 - Players are recognised after a rename; race and class are shown.
 - Each note shows when and by which of your characters it was written or changed.
 
+**Friends**
+- A mark after Battle.net and in-game friends' names in chat and in the archive; right-click or hover the
+  name for who they are, their level, zone and your note.
+- Battle.net whispers show your note on that friend beside their name.
+
 **Sharing**
 - Send lists to friends who use ChatArchive; they confirm before anything is added.
 - Only the text is sent, credited to the sender.

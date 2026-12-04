@@ -511,12 +511,114 @@ local function GUIDOfLine(lineID)
 end
 Social.GUIDOfLine = GUIDOfLine
 
--- A "player:Name:lineID:..." link hovered in a chat frame or the archive.
+-- Friends ----------------------------------------------------------------------------------------
+
+-- Marked in the colours the friends list gives their names.
+local FRIEND_KINDS = {
+    bnet = { icon = "BNetFriend", color = "FRIENDS_BNET_NAME_COLOR" },
+    wow = { icon = "Friend", color = "FRIENDS_WOW_NAME_COLOR" },
+}
+
+-- "bnet" and the Battle.net account when a Battle.net friend plays this character, else "wow" when the
+-- character is on the friends list, else nil: the game's own order (SocialQueueUtil_GetRelationshipInfo).
+-- A Battle.net friend is known only on the character they are playing now.
+function Social.FriendOf(name, guid)
+    guid = Plain(guid)
+    if not IsPlayerGUID(guid) or Store.IsOwnCharacter(Plain(name), guid) then return nil end
+    local account = C_BattleNet and C_BattleNet.GetAccountInfoByGUID and C_BattleNet.GetAccountInfoByGUID(guid)
+    if account then return "bnet", account end
+    if not (C_FriendList and C_FriendList.IsFriend) then return nil end
+    if C_FriendList.IsLegacyFriendSystemEnabled and not C_FriendList.IsLegacyFriendSystemEnabled() then return nil end
+    if C_FriendList.IsFriend(guid) then return "wow" end
+    return nil
+end
+
+function Social.FriendMark(name, guid)
+    local kind = Social.FriendOf(name, guid)
+    if not kind then return nil end
+    return "|TInterface\\AddOns\\" .. addonName .. "\\Media\\" .. FRIEND_KINDS[kind].icon .. ":0|t"
+end
+
+local function FriendListEntry(guid)
+    for i = 1, C_FriendList.GetNumFriends and C_FriendList.GetNumFriends() or 0 do
+        local info = C_FriendList.GetFriendInfoByIndex(i)
+        if info and info.guid == guid then return info end
+    end
+end
+
+local function Text(v)
+    v = Plain(v)
+    return type(v) == "string" and v ~= "" and v or nil
+end
+
+-- The Battle.net note on an account, or nil.
+function Social.BNetNote(bnetAccountID)
+    if type(bnetAccountID) ~= "number" or not (C_BattleNet and C_BattleNet.GetAccountInfoByID) then return nil end
+    local account = C_BattleNet.GetAccountInfoByID(bnetAccountID)
+    return account and Text(account.note)
+end
+
+-- A Battle.net name with the note the player keeps on that friend: "Name (note)".
+function Social.WithBNetNote(name, bnetAccountID)
+    local note = Social.BNetNote(bnetAccountID)
+    if not note then return name end
+    return L.BNET_NOTE:format(name, note)
+end
+
+-- Who a friend is, as lines { text, r, g, b }: the Battle.net account (and the character it plays, when
+-- the account is all that is known), the level and zone, and the note kept on them.
+local function FriendLines(kind, account, guid)
+    local color = _G[FRIEND_KINDS[kind].color]
+    local r, g, b
+    if color and color.GetRGB then r, g, b = color:GetRGB() end
+    local lines, level, area, note = {}, nil, nil, nil
+    if kind == "bnet" then
+        local who = Text(account.accountName) or Text(account.battleTag) or L.UNKNOWN_NAME
+        lines[1] = { L.FRIEND_BNET:format(who), r, g, b }
+        local game = account.gameAccountInfo or {}
+        if not guid and game.clientProgram == "WoW" and Text(game.characterName) then
+            lines[#lines + 1] = { L.FRIEND_PLAYING:format(game.characterName), 1, 1, 1 }
+        end
+        level, area, note = game.characterLevel, Text(game.areaName), Text(account.note)
+    else
+        lines[1] = { L.FRIEND_WOW, r, g, b }
+        local info = FriendListEntry(guid) or {}
+        level, area, note = info.level, Text(info.area), Text(info.notes)
+    end
+    level = type(Plain(level)) == "number" and level > 0 and level or nil
+    if level and area then
+        lines[#lines + 1] = { L.FRIEND_LEVEL_AREA:format(level, area), 1, 1, 1 }
+    elseif level then
+        lines[#lines + 1] = { L.FRIEND_LEVEL:format(level), 1, 1, 1 }
+    end
+    if note then lines[#lines + 1] = { L.FRIEND_NOTE:format(note), 1, 1, 1 } end
+    return lines
+end
+
+local function AddFriendLines(tooltip, kind, account, guid)
+    for _, line in ipairs(FriendLines(kind, account, guid)) do tooltip:AddLine(line[1], line[2], line[3], line[4], true) end
+end
+
+-- A Battle.net name ("BNplayer:Name:accountID:...") hovered in a chat frame or the archive.
+local function ShowAccountTooltip(owner, link)
+    local id = tonumber(link:match("^BNplayer:[^:]*:(%d+)"))
+    local account = id and C_BattleNet and C_BattleNet.GetAccountInfoByID and C_BattleNet.GetAccountInfoByID(id)
+    if not account then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
+    GameTooltip:ClearLines()
+    AddFriendLines(GameTooltip, "bnet", account)
+    GameTooltip:Show()
+    Social.tooltipShown = true
+end
+
+-- A "player:Name:lineID:..." or Battle.net name link hovered in a chat frame or the archive.
 function Social.ShowLinkTooltip(owner, link)
+    if type(link) == "string" and not IsSecret(link) and link:find("^BNplayer:") then return ShowAccountTooltip(owner, link) end
     local name, guid = Social.ParsePlayerLink(link)
     if not name then return end
+    local friend, account = Social.FriendOf(name, guid)
     -- Other players' links leave the tooltip to whoever else may be using it.
-    if not Social.Mark(name, guid) then return end
+    if not Social.Mark(name, guid) and not friend then return end
     GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
     GameTooltip:ClearLines()
     local described
@@ -524,7 +626,9 @@ function Social.ShowLinkTooltip(owner, link)
         local _, entry = Social.Lookup(kind, name, guid)
         described = described or (entry and Social.RaceClassText(entry))
     end
+    described = described or Social.RaceClassText({ guid = Plain(guid) })
     GameTooltip:AddLine(described and L.NAME_RACE_CLASS:format(name, described) or name)
+    if friend then AddFriendLines(GameTooltip, friend, account, Plain(guid)) end
     Social.AddTooltipLines(GameTooltip, name, guid)
     GameTooltip:Show()
     Social.tooltipShown = true
@@ -539,20 +643,27 @@ end
 
 -- Chat sender names: list marks ------------------------------------------------------------------
 
--- The decorated name the chat frame shows ("Name" in class colour), with the list marks. Same text
--- whether it ends up in the chat frame or the archive.
+-- The decorated name the chat frame shows ("Name" in class colour), with the list marks and the friend
+-- mark. Same text whether it ends up in the chat frame or the archive.
 function Social.DecorateName(display, name, guid)
-    local mark = Social.Mark(name, guid)
-    if mark then return display .. " " .. mark end
+    local mark, friend = Social.Mark(name, guid), Social.FriendMark(name, guid)
+    if mark then display = display .. " " .. mark end
+    if friend then display = display .. " " .. friend end
     return display
 end
 
 -- ChatFrameUtil.AddSenderNameFilter's callback: (event, decoratedName, text, sender, language,
--- channelName, playerName2, flags, zoneChannelID, channelIndex, channelBaseName, languageID, lineID, guid).
--- Blizzard runs it through securecallfunction and skips it under chat lockdown.
-local function SenderNameFilter(_, decorated, _, sender, _, _, _, _, _, _, _, _, _, guid)
-    if IsSecret(decorated) or IsSecret(sender) or IsSecret(guid) then return nil end
-    local out = Social.DecorateName(decorated, sender, guid)
+-- channelName, playerName2, flags, zoneChannelID, channelIndex, channelBaseName, languageID, lineID, guid,
+-- bnSenderID). Blizzard runs it through securecallfunction and skips it under chat lockdown.
+local BNET_WHISPERS = { CHAT_MSG_BN_WHISPER = true, CHAT_MSG_BN_WHISPER_INFORM = true }
+local function SenderNameFilter(event, decorated, _, sender, _, _, _, _, _, _, _, _, _, guid, bnSenderID)
+    if IsSecret(decorated) or IsSecret(sender) or IsSecret(guid) or IsSecret(bnSenderID) then return nil end
+    local out
+    if BNET_WHISPERS[event] then
+        out = Social.WithBNetNote(decorated, bnSenderID)
+    else
+        out = Social.DecorateName(decorated, sender, guid)
+    end
     if out == decorated then return nil end
     return out
 end
@@ -737,6 +848,17 @@ function Social.ModifyMenu(_, rootDescription, contextData)
     local name, guid = MenuTarget(contextData or {})
     if not name then return end
     rootDescription:CreateDivider()
+    -- Who a friend is, as their hover tooltip says: Daylight UI's chat box leaves name hovers to itself.
+    local friend, account = Social.FriendOf(name, guid)
+    if friend then
+        for i, line in ipairs(FriendLines(friend, account, Plain(guid))) do
+            local text = line[1]
+            if i == 1 and line[2] then
+                text = ("|cff%02x%02x%02x%s|r"):format(math.floor(line[2] * 255 + 0.5), math.floor(line[3] * 255 + 0.5), math.floor(line[4] * 255 + 0.5), text)
+            end
+            rootDescription:CreateTitle(text)
+        end
+    end
     for _, item in ipairs({
         { "black", L.BLACKLIST_ADD, L.BLACKLIST_EDIT, L.UNBLACKLIST },
         { "good", L.GOOD_ADD, L.GOOD_EDIT, L.UNGOOD },

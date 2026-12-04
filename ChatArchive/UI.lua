@@ -140,7 +140,7 @@ local TOOLTIP_TYPES = {
 
 local function OnHyperlinkEnter(self, link)
     local linkType = link:match("^(%a+):")
-    if linkType == "player" then return ns.Social.ShowLinkTooltip(self, link) end
+    if linkType == "player" or linkType == "BNplayer" then return ns.Social.ShowLinkTooltip(self, link) end
     if not TOOLTIP_TYPES[linkType] then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then

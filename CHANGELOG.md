@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Friends are marked after their name in chat and in the archive: a blue pair of figures for a Battle.net
+  friend playing that character, a gold pair for a character on your friends list. Right-clicking the name
+  (in Daylight UI's chat too) or hovering it (in the archive and the game's chat frame) shows the Battle.net
+  account or "Friend", their level and zone, and your note on them.
+- Battle.net whispers show the note you keep on that friend (Set Note in the friends list) beside their
+  name, in chat and in the archive.
+- Updated for retail 12.1.7.
+
 ## 1.0.2
 
 - With Daylight UI, ChatArchive's windows take its window look (the archive, the note dialog, the share

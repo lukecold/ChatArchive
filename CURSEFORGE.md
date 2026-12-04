@@ -35,6 +35,15 @@ finds any of it in seconds, and remembers the players worth remembering.
 - **Easy to edit**: right-click a listed player to edit what you wrote, one note per line, or use [Edit]
   on the Lists page. Right-click the magnifying glass to open a list directly.
 
+## Friends
+
+- **Know your friends at a glance**: a blue pair of figures after the name of a Battle.net friend playing
+  that character, a gold pair for a character on your friends list, in chat and in the archive.
+- **Who they are**: right-click the name (Daylight UI's chat too) or hover it in the archive for the
+  Battle.net account or "Friend", their level and zone, and your note on them.
+- **Battle.net whispers with your note**: the note you set on a Battle.net friend in the friends list shows
+  beside their name, so you always know who is whispering.
+
 ## Sharing
 
 Share lists with friends who run ChatArchive: tick which players and which notes to send. They are asked
@@ -90,6 +99,12 @@ Free software under the GNU General Public License v3.0 or later.
 - **种族职业**：名单上的每个玩家都显示种族和职业，手打名字添加的也会通过 `/who` 查到。
 - **日期清楚**：每条原因、好事和记事都标明哪天、由你的哪个角色记下，以及你最后一次修改的日期。
 - **方便编辑**：右键已记录的玩家即可编辑，一行一条；名单页每行也有[编辑]。右键放大镜可直接打开某个名单。
+
+## 好友
+
+- **一眼认出好友**：战网好友正在玩的角色名字后显示蓝色双人图标，游戏好友名单上的角色显示金色双人图标，聊天框和档案里都有。
+- **对方是谁**：右键名字（Daylight UI 的聊天框也可以），或在档案里悬停名字，可看到战网账号或「游戏好友」、等级、区域和你写的备注。
+- **战网密语带备注**：在好友列表里给战网好友设置的备注会显示在名字旁，再也不会分不清是谁在密你。
 
 ## 分享
 

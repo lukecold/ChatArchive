@@ -1453,6 +1453,100 @@ local function hover(name, lineID)
     return GameTooltip.lines
 end
 
+-- Friends ----------------------------------------------------------------------------------------
+
+local BNET_MARK = "|TInterface\\AddOns\\ChatArchive\\Media\\BNetFriend:0|t"
+local FRIEND_MARK = "|TInterface\\AddOns\\ChatArchive\\Media\\Friend:0|t"
+
+local function befriend()
+    W.friends = { { sessionID = 7, battleTag = "Owl#1234", accountName = "|Kq7|k", note = "公会的法师",
+        character = { name = "托达克 火锻", guid = "Player-HUNTER-21", level = 60, area = "铁炉堡" } } }
+    W.friendList = { { name = "老王 隔壁", guid = "Player-WARRIOR-22", level = 40, area = "暴风城", connected = true,
+        notes = "以前的队友" } }
+    W.lineGUIDs[21], W.lineGUIDs[22], W.lineGUIDs[23] = "Player-HUNTER-21", "Player-WARRIOR-22", "Player-MAGE-23"
+end
+
+test("a Battle.net friend's character and an in-game friend each get their mark in chat; others none", function()
+    fresh()
+    befriend()
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"), "托达克 火锻 " .. BNET_MARK)
+    eq(W.ChatName("CHAT_MSG_GUILD", "老王 隔壁", "老王 隔壁", "Player-WARRIOR-22"), "老王 隔壁 " .. FRIEND_MARK)
+    eq(W.ChatName("CHAT_MSG_SAY", "路人 甲", "路人 甲", "Player-MAGE-23"), "路人 甲")
+    note("托达克 火锻", "来自火锻氏族", 21)
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"),
+        "托达克 火锻 |TInterface\\AddOns\\ChatArchive\\Media\\Note:0|t " .. BNET_MARK, "after the list marks")
+    W.friends[1].character = nil
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"),
+        "托达克 火锻 |TInterface\\AddOns\\ChatArchive\\Media\\Note:0|t", "a Battle.net friend is known on the character they play now")
+end)
+
+test("hovering a friend's name says who they are: the Battle.net account or friend, the note, level and zone", function()
+    fresh()
+    befriend()
+    local lines = hover("托达克 火锻", 21)
+    eq(lines[1], "托达克 火锻 猎人", "with the class the client knows")
+    eq(lines[2], "战网好友：|Kq7|k")
+    eq(lines[3], "60 级，铁炉堡")
+    eq(lines[4], "备注：公会的法师")
+    lines = hover("老王 隔壁", 22)
+    eq(lines[1], "老王 隔壁 |cffc69b6d战士|r")
+    eq(lines[2], "游戏好友")
+    eq(lines[3], "40 级，暴风城")
+    eq(lines[4], "备注：以前的队友")
+    GameTooltip.lines = {}
+    eq(#hover("路人 甲", 23), 0, "strangers' links leave the tooltip alone")
+end)
+
+test("a friend's right-click menu says who they are, where Daylight UI's chat gives no hover", function()
+    fresh()
+    befriend()
+    local titles = {}
+    for _, item in ipairs(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = 21 })) do
+        if item.title then titles[#titles + 1] = item.text end
+    end
+    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r", "in the friends list's colour for Battle.net names")
+    eq(titles[2], "60 级，铁炉堡")
+    eq(titles[3], "备注：公会的法师")
+    titles = {}
+    for _, item in ipairs(W.UnitMenu("MENU_UNIT_FRIEND", { name = "老王 隔壁", lineID = 22 })) do
+        if item.title then titles[#titles + 1] = item.text end
+    end
+    eq(titles[1], "|cfffee15c游戏好友|r")
+    eq(titles[3], "备注：以前的队友")
+    for _, item in ipairs(W.UnitMenu("MENU_UNIT_FRIEND", { name = "路人 甲", lineID = 23 })) do
+        eq(item.title, nil, "nothing for strangers")
+    end
+end)
+
+test("a Battle.net whisper shows the friend's Battle.net note, in chat and in the archive", function()
+    fresh()
+    befriend()
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 31, 7), "|Kq7|k（公会的法师）")
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER_INFORM", "|Kq7|k", "|Kq7|k", nil, 32, 7), "|Kq7|k（公会的法师）")
+    W.Chat("BN_WHISPER", "在吗", "|Kq7|k", { bnSenderID = 7 })
+    has(search("")[1], "|h[|Kq7|k（公会的法师）]|h悄悄地说：在吗")
+    W.friends[1].note = ""
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 33, 7), "|Kq7|k", "no note, no brackets")
+
+    W.friends[1].note = "公会的法师"
+    GameTooltip.lines = {}
+    W.Run(ChatArchiveFrame.Results, "OnHyperlinkEnter", "BNplayer:|Kq7|k:7:0:BN_WHISPER:0")
+    eq(GameTooltip.lines[1], "战网好友：|Kq7|k")
+    eq(GameTooltip.lines[2], "正在玩 托达克 火锻")
+    eq(GameTooltip.lines[3], "60 级，铁炉堡")
+    eq(GameTooltip.lines[4], "备注：公会的法师")
+end)
+
+test("the archive marks friends' lines too", function()
+    fresh()
+    befriend()
+    W.Chat("SAY", "我来自火锻氏族", "托达克 火锻", { lineID = 21, guid = "Player-HUNTER-21" })
+    W.Chat("SAY", "隔壁的", "老王 隔壁", { lineID = 22, guid = "Player-WARRIOR-22" })
+    local lines = search("")
+    has(lines[1], BNET_MARK)
+    has(lines[2], FRIEND_MARK)
+end)
+
 test("with Daylight UI, a share offer wears its look, and its preview the chat's font", function()
     newWorld()
     W.daylight = true
@@ -2047,6 +2141,10 @@ local function ShownTexts(fx)
     local L = ns.L
     W.lineGUIDs[71], W.lineGUIDs[72] = "Player-MAGE-71", "Player-ROGUE-72"
     W.races["Player-MAGE-71"] = fx.race
+    W.friends = { { sessionID = 9, battleTag = "Tag#1", accountName = fx.account, note = fx.words,
+        character = { name = fx.friend, guid = "Player-MAGE-71", level = 30, area = fx.area } } }
+    W.friendList = { { name = fx.rogue, guid = "Player-ROGUE-72", level = 20, area = fx.area, notes = fx.words } }
+    W.Chat("BN_WHISPER", fx.words, fx.account, { bnSenderID = 9 })
     W.Chat("SAY", fx.words, fx.friend, { lineID = 71, guid = "Player-MAGE-71" })
     W.Chat("GUILD", fx.words, fx.friend, { lineID = 71, guid = "Player-MAGE-71" })
     W.Chat("WHISPER", fx.words, fx.rogue, { lineID = 72, guid = "Player-ROGUE-72" })
@@ -2082,6 +2180,11 @@ local function ShownTexts(fx)
     texts[#texts + 1] = StaticPopupDialogs.CHATARCHIVE_CLEAR.text
 
     gather(hover(fx.friend, 71))
+    gather(hover(fx.rogue, 72))
+    texts[#texts + 1] = W.ChatName("CHAT_MSG_BN_WHISPER", fx.account, fx.account, nil, 0, 9)
+    GameTooltip.lines = {}
+    W.Run(ChatArchiveFrame.Results, "OnHyperlinkEnter", "BNplayer:" .. fx.account .. ":9:0:BN_WHISPER:0")
+    gather(GameTooltip.lines)
     GameTooltip.lines = {}
     W.Run(ChatArchiveChatButton, "OnEnter")
     gather(GameTooltip.lines)
@@ -2120,10 +2223,18 @@ test("an English client shows no Chinese anywhere", function()
     W.locale = "enUS"
     local ok, texts = pcall(ShownTexts, { me = "Ada Lovelace", friend = "Bram Redfen", rogue = "Silas Crow",
         other = "Cora Vale", typed = "Dirk Stone", channel = "Trade - City", realm = "Silvermoon",
-        race = "Human", words = "selling ore" })
+        race = "Human", words = "selling ore", account = "Ada", area = "Ironforge" })
     W.locale = nil
     if not ok then error(texts, 0) end
     eq(#texts > 100, true, "the session showed a lot of text")
+    local all = table.concat(texts, "\n")
+    for _, shown in ipairs({ "Battle.net friend: Ada", "Playing Bram Redfen", "Level 30, Ironforge", "Note: selling ore",
+                             "Ada (selling ore)" }) do
+        has(all, shown, "friends' text is in the scan")
+    end
+    local friendLine = false
+    for _, text in ipairs(texts) do friendLine = friendLine or text == "Friend" end
+    eq(friendLine, true, "an in-game friend's tooltip line")
     for _, text in ipairs(texts) do
         if Plain(text):find("[\228-\233][\128-\191][\128-\191]") then error("Chinese on an English client: " .. text) end
     end
@@ -2131,8 +2242,13 @@ end)
 
 test("a Chinese client shows no English, except commands and the game's own terms", function()
     local texts = ShownTexts({ me = "林风 远行", friend = "好心 人", rogue = "骗子 张三", other = "乙 二",
-        typed = "路人 甲", channel = "交易 - 暴风城", realm = "影之哀伤", race = "人类", words = "收矿" })
+        typed = "路人 甲", channel = "交易 - 暴风城", realm = "影之哀伤", race = "人类", words = "收矿",
+        account = "小明", area = "铁炉堡" })
     eq(#texts > 100, true, "the session showed a lot of text")
+    local all = table.concat(texts, "\n")
+    for _, shown in ipairs({ "战网好友：小明", "正在玩 好心 人", "30 级，铁炉堡", "备注：收矿", "游戏好友", "小明（收矿）" }) do
+        has(all, shown, "friends' text is in the scan")
+    end
     for _, text in ipairs(texts) do
         for word in Plain(text):gmatch("%a+") do
             if not SAME_IN_EVERY_LANGUAGE[word:lower()] then error("English \"" .. word .. "\" on a Chinese client: " .. text) end

@@ -413,6 +413,11 @@ local function InstallGlobals()
     _G.C_FriendList = {
         GetNumFriends = function() return #W.friendList end,
         GetFriendInfoByIndex = function(i) return W.friendList[i] end,
+        IsFriend = function(guid)
+            for _, f in ipairs(W.friendList) do if f.guid == guid then return true end end
+            return false
+        end,
+        IsLegacyFriendSystemEnabled = function() return true end,
         GetNumWhoResults = function() return #W.who, #W.who end,
         GetWhoInfo = function(i) return W.who[i] end,
         -- Records the query; a test answers with W.who and WHO_LIST_UPDATE, as the server would.
@@ -469,15 +474,29 @@ local function InstallGlobals()
     _G.SetItemRef = function(link, text, button, chatFrame)
         table.insert(W.itemRefCalls, { link = link, text = text, button = button, frame = chatFrame })
     end
+    -- W.friends: Battle.net friends { sessionID, battleTag, accountName, note, character = { name, guid,
+    -- level, area } while they play a WoW character }.
+    local function Account(f)
+        local c = f.character
+        return { bnetAccountID = f.sessionID, battleTag = f.battleTag, accountName = f.accountName, note = f.note or "",
+            gameAccountInfo = c and { clientProgram = "WoW", isOnline = true, characterName = c.name, playerGuid = c.guid,
+                characterLevel = c.level, areaName = c.area } or { clientProgram = "" } }
+    end
     _G.C_BattleNet = {
         GetAccountInfoByID = function(id)
-            for _, f in ipairs(W.friends) do if f.sessionID == id then return { battleTag = f.battleTag } end end
+            for _, f in ipairs(W.friends) do if f.sessionID == id then return Account(f) end end
         end,
         GetFriendAccountInfo = function(i)
             local f = W.friends[i]
-            return f and { battleTag = f.battleTag, accountName = f.accountName, bnetAccountID = f.sessionID }
+            return f and Account(f)
+        end,
+        -- A Battle.net friend playing the character with this GUID.
+        GetAccountInfoByGUID = function(guid)
+            for _, f in ipairs(W.friends) do if f.character and f.character.guid == guid then return Account(f) end end
         end,
     }
+    _G.FRIENDS_BNET_NAME_COLOR = { GetRGB = function() return 0.510, 0.773, 1.0 end }
+    _G.FRIENDS_WOW_NAME_COLOR = { GetRGB = function() return 0.996, 0.882, 0.361 end }
     _G.BNGetNumFriends = function() return #W.friends end
     _G.C_ChatInfo = {
         InChatMessagingLockdown = function() return W.lockdown == true end,
@@ -620,6 +639,7 @@ local function MenuRoot(items)
     function root:CreateRadio(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
     function root:CreateCheckbox(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
     function root:CreateButton(text, onClick) add(text, nil, onClick) end
+    function root:CreateTitle(text) table.insert(items, { text = text, title = true }) end
     function root:CreateDivider() end
     return root
 end
@@ -647,9 +667,9 @@ function W.UnitMenu(tag, contextData)
 end
 
 -- The sender name the chat frame shows after the addon filters (Blizzard's ProcessSenderNameFilters).
-function W.ChatName(event, decorated, sender, guid, lineID)
+function W.ChatName(event, decorated, sender, guid, lineID, bnSenderID)
     for _, cb in ipairs(W.senderFilters) do
-        local ok, out = pcall(cb, event, decorated, "text", sender, "", "", "", "", 0, 0, "", 0, lineID or 0, guid)
+        local ok, out = pcall(cb, event, decorated, "text", sender, "", "", "", "", 0, 0, "", 0, lineID or 0, guid, bnSenderID)
         if ok and out ~= nil then decorated = out end
     end
     return decorated

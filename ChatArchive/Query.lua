@@ -186,8 +186,7 @@ end
 
 local function PlayerLink(name, class, bare, guid)
     local text = ColoredName(name, class)
-    local mark = ns.Social and ns.Social.Mark(name, guid)
-    if mark then text = text .. " " .. mark end
+    text = ns.Social.DecorateName(text, name, guid)
     if not bare then text = "[" .. text .. "]" end
     return ns.Social.PlayerLink(name, text, guid)
 end
@@ -196,7 +195,8 @@ local function BNLink(tag)
     if not bnByTag then Query.RefreshFriends() end
     local info = tag and bnByTag[tag]
     if info and info.accountName and info.bnetAccountID and GetBNPlayerLink then
-        return GetBNPlayerLink(info.accountName, "[" .. info.accountName .. "]", info.bnetAccountID, 0, "BN_WHISPER", 0)
+        local shown = ns.Social.WithBNetNote(info.accountName, info.bnetAccountID)
+        return GetBNPlayerLink(info.accountName, "[" .. shown .. "]", info.bnetAccountID, 0, "BN_WHISPER", 0)
     end
     local short = tag and tag:gsub("#%d+$", "") or L.UNKNOWN_BN
     return "[" .. short .. "]"

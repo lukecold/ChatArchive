@@ -39,6 +39,7 @@ OPTIONAL = {
     "C_NameUtil": "Forever only, for surnames in a /who query; elsewhere the name goes as it is",
     "C_NameUtil.ReplaceSurnameSeparatorWithLinkSeparator": "Forever only, as C_NameUtil",
     "DaylightUI": "another addon's plugin API (Daylight UI), used when it is loaded",
+    "C_FriendList.IsLegacyFriendSystemEnabled": "mainline clients only; classic ones always have the friends list",
 }
 # Differences between clients in how something is called, and how the addon copes with each.
 REVIEWED = {

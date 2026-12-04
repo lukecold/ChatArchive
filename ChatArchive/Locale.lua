@@ -123,6 +123,15 @@ local enUS = {
     BLACKLIST_FORMER = "Name when blacklisted: %s",
     LIST_FORMER = "Name when added: %s",
     BLACKLIST_SINCE = "Added %s by %s",         -- date, character
+
+    -- Friends: hovering a friend's name in chat or the archive -----------------------------------
+    FRIEND_BNET = "Battle.net friend: %s",      -- the Battle.net name
+    FRIEND_WOW = "Friend",
+    FRIEND_PLAYING = "Playing %s",              -- character name
+    FRIEND_LEVEL = "Level %d",
+    FRIEND_LEVEL_AREA = "Level %d, %s",         -- level, zone
+    FRIEND_NOTE = "Note: %s",
+    BNET_NOTE = "%s (%s)",                      -- a Battle.net name in chat, the player's note on that friend
     ENTRY_SHARED = "Shared %s by %s",           -- date it came, the player who shared it
     ENTRY_CHANGED_SUFFIX = ", last changed %s", -- after BLACKLIST_SINCE: date of the latest change
     NOTE_WHO = "%s, by %s",                     -- date, character that wrote the note
@@ -298,6 +307,15 @@ translations.zhCN = {
     BLACKLIST_FORMER = "拉黑时的名字：%s",
     LIST_FORMER = "当初记录时的名字：%s",
     BLACKLIST_SINCE = "%s 由 %s 加入",
+
+    -- Friends
+    FRIEND_BNET = "战网好友：%s",
+    FRIEND_WOW = "游戏好友",
+    FRIEND_PLAYING = "正在玩 %s",
+    FRIEND_LEVEL = "%d 级",
+    FRIEND_LEVEL_AREA = "%d 级，%s",
+    FRIEND_NOTE = "备注：%s",
+    BNET_NOTE = "%s（%s）",
     ENTRY_SHARED = "%s 由 %s 分享",
     ENTRY_CHANGED_SUFFIX = "，最后修改 %s",
     NOTE_WHO = "%s 由 %s 记录",

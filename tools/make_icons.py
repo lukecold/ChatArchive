@@ -1,8 +1,10 @@
-"""Draws the list marks shown next to names: a green thumbs-up, a black cross and a blue memo.
+"""Draws the marks shown next to names: a green thumbs-up, a black cross and a blue memo for the lists,
+and two silhouettes for friends, in the colours the friends list gives their names.
 
 Run with a Python that has Pillow (macOS: the thumb is the Apple Color Emoji glyph, recoloured):
     python tools/make_icons.py
-Writes ChatArchive/Media/Good.tga, Black.tga and Note.tga: 64x64, 32-bit with alpha, as WoW textures must be.
+Writes ChatArchive/Media/Good.tga, Black.tga, Note.tga, BNetFriend.tga and Friend.tga: 64x64, 32-bit with alpha,
+as WoW textures must be.
 """
 import pathlib
 import sys
@@ -37,6 +39,13 @@ def memo():
     return emoji("\N{MEMO}", lambda v: (40 + v * 0.45, 90 + v * 0.55, 140 + v * 0.45))
 
 
+def friends(rgb):
+    # The light of the silhouettes in the friends list's name colour (FRIENDS_BNET_NAME_COLOR,
+    # FRIENDS_WOW_NAME_COLOR), the outlines dark.
+    # The glyph's greys are mid-tone, so they are lifted: its middle grey gets the full colour.
+    return emoji("\N{BUSTS IN SILHOUETTE}", lambda v: tuple(c * min(1.0, 0.3 + 1.2 * v / 255) for c in rgb))
+
+
 def cross():
     big = SIZE * 4
     image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -62,7 +71,9 @@ def fit(image):
 def main():
     MEDIA.mkdir(parents=True, exist_ok=True)
     preview = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    for name, image in (("Good", thumbs_up()), ("Black", cross()), ("Note", memo())):
+    icons = (("Good", thumbs_up()), ("Black", cross()), ("Note", memo()),
+             ("BNetFriend", friends((130, 197, 255))), ("Friend", friends((254, 225, 92))))
+    for name, image in icons:
         image.save(MEDIA / f"{name}.tga", compression=None)
         if preview:
             image.resize((SIZE * 2, SIZE * 2), Image.NEAREST).save(preview / f"{name}.png")
