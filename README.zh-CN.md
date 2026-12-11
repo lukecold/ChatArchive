@@ -2,7 +2,7 @@
 
 # 聊天档案（ChatArchive）
 
-**下载：**[CurseForge](https://www.curseforge.com/projects/1832648)（CurseForge 客户端里也能搜到并安装），或 [GitHub Releases](https://github.com/lukecold/ChatArchive/releases) 里的安装包。
+**下载：**[CurseForge](https://www.curseforge.com/wow/addons/chatarchive)（CurseForge 客户端里也能搜到并安装），或 [GitHub Releases](https://github.com/lukecold/ChatArchive/releases) 里的安装包。
 
 保存你选择的聊天并可随时搜索；提供黑名单、好人和记事，在聊天框和血条上标记。
 
