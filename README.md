@@ -12,8 +12,9 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 
 **Chat archive**
 - Records the channels you pick: guild, officer, party, raid, instance, whispers, Battle.net whispers, say,
-  yell, emotes and custom channels.
-- Search panel above the chat frame: filter by text, sender, channel and date.
+  yell, emotes, custom channels and communities.
+- Search panel above the chat frame: filter by text, sender, channel and date; click a channel's name in a
+  line to see that channel alone.
 - Results work like chat: click a name to whisper, right-click for the player menu, Shift-click for `/who`.
 - Guild and channel chat is shared between your characters in the same guild or channel.
 - Each server keeps its own history and message limit.
@@ -21,15 +22,16 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 
 **Player lists**
 - Blacklist, good deeds and notes: right-click a name, portrait or nameplate, or type a name.
-- Marks next to names in chat and in the archive, and beside nameplates.
+- Marks next to names in chat, in the archive and on nameplates.
 - A warning when a blacklisted player invites you or is in your group.
 - Players are recognised after a rename; race and class are shown.
 - Each note shows when and by which of your characters it was written or changed.
 
 **Friends**
-- A mark after Battle.net and in-game friends' names in chat and in the archive; right-click or hover the
-  name for who they are, their level, zone and your note.
-- Battle.net whispers show your note on that friend beside their name.
+- A mark after Battle.net and in-game friends' names in chat and in the archive, kept on a Battle.net
+  friend's characters while they are offline; right-click or hover the name for who they are, the
+  character they are on, their level, zone and your note.
+- Battle.net whispers show the character the friend is on and your note on them beside their name.
 
 **Sharing**
 - Send lists to friends who use ChatArchive; they confirm before anything is added.

@@ -54,7 +54,7 @@ local function fresh()
     W.client = nil
     W.realmLate = nil
     W.realm, W.realmID, W.noPlayerGUID, W.guidLate = nil, nil, nil, nil
-    W.daylight, W.chatBarHidden = nil, nil
+    W.daylight, W.chatBarHidden, W.communities = nil, nil, {}
     W.regional = nil
     W.unitNameSplit = nil
     W.club = nil
@@ -91,7 +91,8 @@ test("records every chosen channel and shows it like the chat frame", function()
     has(lines[6], "|Hplayer:路人-别的服|h[路人-别的服]|h说：你好")
     has(lines[8], "|Hplayer:吉安娜:0:0:Player-MAGE-2|h[|cff3fc7eb吉安娜|r]|h悄悄地说：在吗")
     has(lines[9], "发送给|Hplayer:吉安娜|h[吉安娜]|h：在的")
-    has(lines[10], "[交易] |Hplayer:商人|h[商人]|h：收矿", "zone suffix dropped, the colon as in the client's other lines")
+    has(lines[10], "|Haddon:ChatArchive:channel:交易|h[交易]|h |Hplayer:商人|h[商人]|h：收矿",
+        "zone suffix dropped, the colon as in the client's other lines")
     has(lines[11], "[MyGuildRP]")
     has(all, "官员会议")
 end)
@@ -298,6 +299,68 @@ test("delete all history during a search leaves an empty, working window", funct
     eq(#W.Lines(), 0)
     W.Chat("GUILD", "清空之后", "萨尔")
     eq(#ChatArchiveFrame.Results.messages, 1)
+end)
+
+test("clicking a channel's name in the archive shows that channel alone; clicking it again, every channel", function()
+    fresh()
+    W.Chat("CHANNEL", "今晚活动", "路人 甲", { channelName = "6. 夜色镇的首页人们", channelBaseName = "夜色镇的首页人们" })
+    W.Chat("CHANNEL", "收矿", "商人", { channelName = "2. 交易 - 暴风城", channelBaseName = "交易 - 暴风城", zoneChannelID = 2 })
+    W.Chat("GUILD", "公会集合", "阿尔萨斯")
+    local lines = search("")
+    eq(#lines, 3)
+    eq(ChatArchiveFrame.Channels:GetText(), "频道：全部", "the button says it filters by channel")
+    has(lines[1], "|Haddon:ChatArchive:channel:夜色镇的首页人们|h[夜色镇的首页人们]|h")
+    local function click() W.Run(ChatArchiveFrame.Results, "OnHyperlinkClick",
+        "addon:ChatArchive:channel:夜色镇的首页人们", "[夜色镇的首页人们]", "LeftButton") end
+    click()
+    lines = W.Lines()
+    eq(#lines, 1)
+    has(lines[1], "今晚活动")
+    eq(ChatArchiveFrame.Channels:GetText(), "频道：夜色镇的首页人们")
+    click()
+    eq(#W.Lines(), 3)
+    eq(ChatArchiveFrame.Channels:GetText(), "频道：全部")
+    W.Choose(ChatArchiveFrame.Channels, "公会")
+    eq(ChatArchiveFrame.Channels:GetText(), "频道：公会")
+    W.Choose(ChatArchiveFrame.Channels, "交易")
+    eq(ChatArchiveFrame.Channels:GetText(), "频道：已选 2 个")
+    eq(#W.Lines(), 2)
+end)
+
+test("a community's chat is kept as a channel under the community's name, and filtered like one", function()
+    fresh()
+    W.communities = { [123] = "夜色镇的首页人们" }
+    local COMMUNITY = { channelName = "7. Community:123:1", channelBaseName = "Community:123:1", lineID = 41, guid = "Player-MAGE-41" }
+    W.Chat("COMMUNITIES_CHANNEL", "今晚活动", "路人 甲", COMMUNITY)
+    W.Chat("SAY", "说一句", "路人 乙")
+    local lines = search("")
+    eq(#lines, 2)
+    has(lines[1], "|Haddon:ChatArchive:channel:夜色镇的首页人们|h[夜色镇的首页人们]|h |Hplayer:路人 甲")
+    has(lines[1], "今晚活动")
+    eq(#search("in:夜色镇的首页人们"), 1)
+    local listed = false
+    for _, item in ipairs(W.Menu(ChatArchiveFrame.Channels)) do listed = listed or item.text == "夜色镇的首页人们" end
+    eq(listed, true, "in the channel menu")
+
+    -- Switched off on the settings page like any channel.
+    W.Run(ChatArchiveFrame.SettingsButton, "OnClick")
+    W.Run(ChatArchiveFrame.Settings, "OnShow")
+    for _, check in ipairs(ChatArchiveFrame.Settings.channelChecks) do
+        if check.label:GetText() == "夜色镇的首页人们" then
+            check:SetChecked(false)
+            W.Run(check, "OnClick")
+        end
+    end
+    W.Chat("COMMUNITIES_CHANNEL", "关掉以后", "路人 甲", COMMUNITY)
+    eq(#search("关掉以后"), 0)
+
+    -- A Battle.net community speaks with accounts, not characters: not kept.
+    W.Chat("COMMUNITIES_CHANNEL", "战网社群", "|Kq9|k", { channelName = "8. Community:456:1", channelBaseName = "Community:456:1",
+        bnSenderID = 9 })
+    eq(#search("战网社群"), 0)
+    -- Before the client knows the community, its channel's own name.
+    W.Chat("COMMUNITIES_CHANNEL", "还没加载", "路人 丙", { channelName = "9. Community:789:1", channelBaseName = "Community:789:1" })
+    has(search("还没加载")[1], "[Community:789:1]")
 end)
 
 test("emotes show the name without brackets, like the chat frame", function()
@@ -635,6 +698,7 @@ end)
 local function openBlacklist()
     search("")
     W.Run(ChatArchiveFrame.BlacklistButton, "OnClick")
+    W.Run(ChatArchiveFrame.Blacklist.Tabs.black, "OnClick")
     return ChatArchiveFrame.Blacklist
 end
 
@@ -1118,15 +1182,32 @@ test("the lists page has an edit link on every row", function()
     has(listLines(panel)[1], "带我做了任务，还送了药水")
 end)
 
+test("the lists page's tabs read good deeds, notes, blacklist; a bar marks the page shown, every tab stays live", function()
+    fresh()
+    search("")
+    W.Run(ChatArchiveFrame.BlacklistButton, "OnClick")
+    local panel = ChatArchiveFrame.Blacklist
+    eq(panel.Status:GetText(), "好人记录共 0 人", "opens on the first tab")
+    local tabs = { panel.Tabs.good, panel.Tabs.note, panel.Tabs.black }
+    eq(tabs[1].points[1].point, "TOPLEFT")
+    eq(tabs[2].points[1].rel, tabs[1])
+    eq(tabs[3].points[1].rel, tabs[2])
+    eq(panel.TabBar.points[1].rel, panel.Tabs.good)
+    W.Run(panel.Tabs.black, "OnClick")
+    eq(panel.TabBar.points[1].rel, panel.Tabs.black)
+    for _, tab in ipairs(tabs) do eq(tab:IsEnabled(), true, "never greyed out") end
+    eq(ChatArchiveFrame.SettingsButton.points[1].point, "BOTTOMRIGHT", "the window's buttons on its bottom bar")
+end)
+
 test("right-clicking the chat button opens any of the three lists directly", function()
     fresh()
     W.Run(ChatArchiveChatButton, "OnClick", "RightButton")
     local items = W.ContextMenu()
     eq(#items, 3)
-    eq(items[1].text, "黑名单")
-    eq(items[2].text, "好人")
-    eq(items[3].text, "记事")
-    items[3].choose()
+    eq(items[1].text, "好人")
+    eq(items[2].text, "记事")
+    eq(items[3].text, "黑名单")
+    items[2].choose()
     eq(ChatArchiveFrame:IsShown(), true)
     eq(ChatArchiveFrame.Blacklist:IsShown(), true)
     eq(ChatArchiveFrame.Blacklist.Add:GetText(), "记下")
@@ -1475,9 +1556,32 @@ test("a Battle.net friend's character and an in-game friend each get their mark 
     note("托达克 火锻", "来自火锻氏族", 21)
     eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"),
         "托达克 火锻 |TInterface\\AddOns\\ChatArchive\\Media\\Note:0|t " .. BNET_MARK, "after the list marks")
+end)
+
+test("a Battle.net friend's characters stay known when they are offline or on another one, and after a reload", function()
+    fresh()
+    befriend()
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"), "托达克 火锻 " .. BNET_MARK)
     W.friends[1].character = nil
-    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"),
-        "托达克 火锻 |TInterface\\AddOns\\ChatArchive\\Media\\Note:0|t", "a Battle.net friend is known on the character they play now")
+    W.Fire("BN_FRIEND_INFO_CHANGED", 1)
+    W.Reload()
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"), "托达克 火锻 " .. BNET_MARK, "offline")
+    local lines = hover("托达克 火锻", 21)
+    eq(lines[2], "战网好友：|Kq7|k")
+    eq(lines[3], "备注：公会的法师", "no level or zone while offline")
+
+    W.friends[1].character = { name = "小号 火锻", guid = "Player-MAGE-24", level = 20, area = "暴风城" }
+    W.Fire("BN_FRIEND_INFO_CHANGED", 1)
+    lines = hover("托达克 火锻", 21)
+    eq(lines[3], "正在玩 小号 火锻", "the character they are on now")
+    eq(lines[4], "备注：公会的法师", "not that character's level and zone as this one's")
+    W.lineGUIDs[24] = "Player-MAGE-24"
+    lines = hover("小号 火锻", 24)
+    eq(lines[3], "20 级，暴风城")
+
+    W.friends = {}
+    W.Fire("BN_FRIEND_LIST_SIZE_CHANGED")
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"), "托达克 火锻", "no longer a friend")
 end)
 
 test("hovering a friend's name says who they are: the Battle.net account or friend, the note, level and zone", function()
@@ -1518,15 +1622,47 @@ test("a friend's right-click menu says who they are, where Daylight UI's chat gi
     end
 end)
 
+test("friend info and the lists in the guild and community windows' menus, and in a chat menu with no line to ask", function()
+    fresh()
+    befriend()
+    local function titlesOf(items)
+        local titles, entries = {}, {}
+        for _, item in ipairs(items) do
+            if item.title then titles[#titles + 1] = item.text else entries[#entries + 1] = item.text end
+        end
+        return titles, entries
+    end
+    local titles, entries = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
+        { name = "老王 隔壁", guid = "Player-WARRIOR-22", clubMemberInfo = { presence = Enum.ClubMemberPresence.Online } }))
+    eq(titles[1], "|cfffee15c游戏好友|r", "the guild roster")
+    eq(entries[1], "记一件好事")
+    titles = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_WOW_MEMBER",
+        { name = "托达克 火锻", guid = "Player-HUNTER-21", clubMemberInfo = { presence = Enum.ClubMemberPresence.Online } }))
+    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r", "a community's member list")
+    -- The chat's own menu when the client no longer answers for the line: the GUID that last spoke as that name.
+    W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21")
+    titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = "999" }))
+    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r")
+    local _, offline = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
+        { name = "老王 隔壁", guid = "Player-WARRIOR-22", clubMemberInfo = { presence = Enum.ClubMemberPresence.Offline } }))
+    for _, text in ipairs(offline) do
+        if text == "把名单分享给对方" then error("no sharing with someone offline") end
+    end
+end)
+
 test("a Battle.net whisper shows the friend's Battle.net note, in chat and in the archive", function()
     fresh()
     befriend()
-    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 31, 7), "|Kq7|k（公会的法师）")
-    eq(W.ChatName("CHAT_MSG_BN_WHISPER_INFORM", "|Kq7|k", "|Kq7|k", nil, 32, 7), "|Kq7|k（公会的法师）")
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 31, 7), "|Kq7|k（托达克 火锻，公会的法师）",
+        "in chat: the character they are on, then the note")
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER_INFORM", "|Kq7|k", "|Kq7|k", nil, 32, 7), "|Kq7|k（托达克 火锻，公会的法师）")
     W.Chat("BN_WHISPER", "在吗", "|Kq7|k", { bnSenderID = 7 })
-    has(search("")[1], "|h[|Kq7|k（公会的法师）]|h悄悄地说：在吗")
+    has(search("")[1], "|h[|Kq7|k（公会的法师）]|h悄悄地说：在吗", "the archive: the note, not who they are on now")
     W.friends[1].note = ""
-    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 33, 7), "|Kq7|k", "no note, no brackets")
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 33, 7), "|Kq7|k（托达克 火锻）")
+    W.friends[1].character = nil
+    eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 34, 7), "|Kq7|k", "out of WoW and no note: as it was")
+    W.friends[1].character = { name = "托达克 火锻", guid = "Player-HUNTER-21", level = 60, area = "铁炉堡" }
 
     W.friends[1].note = "公会的法师"
     GameTooltip.lines = {}
@@ -1642,7 +1778,7 @@ test("the share window sends just the ticked notes, or whole lists from a header
     sendTo("乙 二")
     become("乙 二")
     W.Deliver()
-    eq(offer().summary, "黑名单 2 人（2 条），记事 1 人（1 条）")
+    eq(offer().summary, "记事 1 人（1 条），黑名单 2 人（2 条）")
     accept()
     W.Slash("note")
     local row = listLines(ChatArchiveFrame.Blacklist)[1]
@@ -2100,7 +2236,7 @@ test("an English client shows English throughout", function()
     local lines = search("")
     W.locale = nil
     has(lines[1], "|cff8080802026-11-20 21:00|r")
-    has(lines[2], "[Trade] |Hplayer:Merchant Bob|h[Merchant Bob]|h: wts")
+    has(lines[2], "[Trade]|h |Hplayer:Merchant Bob|h[Merchant Bob]|h: wts")
     has(lines[1], "To |Hplayer:Jaina Proudmoore|h[Jaina Proudmoore]|h: hello")
     has(lines[3], "Not recorded: 1 (chat is restricted here")
     has(ChatArchiveFrame.Status:GetText(), "Matches: 3")
@@ -2229,7 +2365,7 @@ test("an English client shows no Chinese anywhere", function()
     eq(#texts > 100, true, "the session showed a lot of text")
     local all = table.concat(texts, "\n")
     for _, shown in ipairs({ "Battle.net friend: Ada", "Playing Bram Redfen", "Level 30, Ironforge", "Note: selling ore",
-                             "Ada (selling ore)" }) do
+                             "Ada (Bram Redfen, selling ore)" }) do
         has(all, shown, "friends' text is in the scan")
     end
     local friendLine = false
@@ -2246,7 +2382,7 @@ test("a Chinese client shows no English, except commands and the game's own term
         account = "小明", area = "铁炉堡" })
     eq(#texts > 100, true, "the session showed a lot of text")
     local all = table.concat(texts, "\n")
-    for _, shown in ipairs({ "战网好友：小明", "正在玩 好心 人", "30 级，铁炉堡", "备注：收矿", "游戏好友", "小明（收矿）" }) do
+    for _, shown in ipairs({ "战网好友：小明", "正在玩 好心 人", "30 级，铁炉堡", "备注：收矿", "游戏好友", "小明（好心 人，收矿）" }) do
         has(all, shown, "friends' text is in the scan")
     end
     for _, text in ipairs(texts) do
@@ -2329,7 +2465,7 @@ test("an enemy player's portrait menu records them by their GUID, without the sh
     eq(W.ChatName("CHAT_MSG_SAY", "改名", "改名 了", ENEMY.guid), "改名 |TInterface\\AddOns\\ChatArchive\\Media\\Black:0|t|cffff2020（原名 敌人 甲）|r")
 end)
 
-test("a listed player's nameplate shows their marks beside the health bar", function()
+test("a listed player's nameplate shows their marks right after the name, as in chat", function()
     fresh()
     W.units.target = ENEMY
     menuItem(W.UnitMenu("MENU_UNIT_ENEMY_PLAYER", { unit = "target", name = "敌人", surname = "甲", which = "ENEMY_PLAYER" }), "加入黑名单").choose()
@@ -2338,8 +2474,9 @@ test("a listed player's nameplate shows their marks beside the health bar", func
     local plate = W.ShowPlate("nameplate1")
     eq(table.concat(W.PlateIcons("nameplate1"), ","), "Black")
     local point = W.PlateMark("nameplate1").points[1]
-    eq(point.rel, plate.UnitFrame.HealthBarsContainer, "beside the health bar")
-    eq(point.point .. ">" .. point.relPoint, "RIGHT>LEFT")
+    eq(point.rel, plate.UnitFrame.name, "by the name")
+    eq(point.point .. ">" .. point.relPoint, "LEFT>CENTER", "a centred name")
+    eq(point.x, plate.UnitFrame.name:GetStringWidth() / 2 + 2, "just past its last letter")
     W.units.nameplate2 = { name = "路人", surname = "乙", guid = "Player-4373-000000E2" }
     W.ShowPlate("nameplate2")
     eq(#W.PlateIcons("nameplate2"), 0, "no mark on someone not on a list")
@@ -2352,7 +2489,29 @@ test("a listed player's nameplate shows their marks beside the health bar", func
     W.units.nameplate3 = ENEMY
     W.plates.nameplate3 = plate
     W.Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+    W.FlushTimers()
     eq(table.concat(W.PlateIcons("nameplate3"), ","), "Note", "a reused nameplate shows its new unit's marks")
+end)
+
+test("on Daylight UI's nameplates the marks follow its name; with no name shown, the health bar", function()
+    fresh()
+    W.daylight = true
+    W.Login(nil)
+    W.units.target = ENEMY
+    menuItem(W.UnitMenu("MENU_UNIT_ENEMY_PLAYER", { unit = "target", name = "敌人", surname = "甲", which = "ENEMY_PLAYER" }), "记一件好事").choose()
+    fillDialog("帮我打了精英怪")
+    W.units.nameplate1 = ENEMY
+    W.ShowPlate("nameplate1")
+    local point = W.PlateMark("nameplate1").points[1]
+    eq(point.rel, W.daylightPlates.nameplate1.name, "the name Daylight UI shows, not the game's hidden one")
+
+    W.daylight = nil
+    W.Login(ChatArchiveDB)
+    W.units.nameplate2 = ENEMY
+    local plate = W.ShowPlate("nameplate2", { nameHidden = true })
+    point = W.PlateMark("nameplate2").points[1]
+    eq(point.rel, plate.UnitFrame.HealthBarsContainer)
+    eq(point.point .. ">" .. point.relPoint, "RIGHT>LEFT")
 end)
 
 test("a good deed by someone on the other side shows the thumbs-up on their nameplate", function()
@@ -2363,6 +2522,24 @@ test("a good deed by someone on the other side shows the thumbs-up on their name
     W.units.nameplate1 = ENEMY
     W.ShowPlate("nameplate1")
     eq(table.concat(W.PlateIcons("nameplate1"), ","), "Good")
+end)
+
+test("a game plate that once carried a unit addons may not touch still shows marks for the next unit on it", function()
+    fresh()
+    W.units.target = ENEMY
+    menuItem(W.UnitMenu("MENU_UNIT_ENEMY_PLAYER", { unit = "target", name = "敌人", surname = "甲", which = "ENEMY_PLAYER" }), "记一件好事").choose()
+    fillDialog("帮我打了精英怪")
+    W.units.nameplate1 = ENEMY
+    local plate = W.ShowPlate("nameplate1")
+    eq(table.concat(W.PlateIcons("nameplate1"), ","), "Good")
+    W.HidePlate("nameplate1")
+    W.units.nameplate2 = ENEMY
+    W.ShowPlate("nameplate2", { reuse = plate, poisons = true })
+    eq(#W.PlateIcons("nameplate2"), 0, "nothing can go on that plate")
+    W.HidePlate("nameplate2")
+    W.units.nameplate3 = ENEMY
+    W.ShowPlate("nameplate3", { reuse = plate })
+    eq(table.concat(W.PlateIcons("nameplate3"), ","), "Good", "the same game plate, now with a unit addons may touch")
 end)
 
 test("no mark, and no error, on a nameplate kept from addons, a secret unit or a creature", function()

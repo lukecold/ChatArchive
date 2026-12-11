@@ -30,7 +30,7 @@ local CATEGORY_OF = {
     INSTANCE_CHAT = "INSTANCE", INSTANCE_CHAT_LEADER = "INSTANCE",
     WHISPER = "WHISPER", WHISPER_INFORM = "WHISPER",
     BN_WHISPER = "BN_WHISPER", BN_WHISPER_INFORM = "BN_WHISPER",
-    CHANNEL = "CHANNEL",
+    CHANNEL = "CHANNEL", COMMUNITIES_CHANNEL = "CHANNEL",
     GAP = "GAP",
 }
 Store.CATEGORY_OF = CATEGORY_OF
@@ -73,6 +73,10 @@ end
 function Store.Rows() return rows end
 function Store.Count() return #rows end
 function Store.Settings() return db.settings end
+
+-- The characters Battle.net friends were seen playing: GUID -> BattleTag. The game knows a friend's
+-- character only while they are on it.
+function Store.BNetCharacters() return db.bnetCharacters end
 function Store.PlayerName() return playerName end
 
 local characters = {}
@@ -172,6 +176,7 @@ local function Init()
     s.knownChannels = s.knownChannels or {}
     db.backfill = nil
     db.nameByGUID = db.nameByGUID or {}
+    db.bnetCharacters = db.bnetCharacters or {}
     db.members = db.members or {}
     db.servers = db.servers or {}
     db.guids = db.guids or {}
@@ -490,12 +495,22 @@ local function AddGap()
 end
 
 -- channelBaseName carries the zone ("General - Elwynn Forest") for zone channels; keep the stable part.
+-- A community's chat is the channel "Community:<club>:<stream>", which the chat shows by the community's
+-- name ("Name - Stream" for a stream other than its main one); until the client knows the community, as is.
+local function CommunityName(raw)
+    if not raw:find("^Community:%d+:%d+$") or not (ChatFrameUtil and ChatFrameUtil.ResolveChannelName) then return raw end
+    local ok, name = pcall(ChatFrameUtil.ResolveChannelName, raw)
+    if ok and not IsSecret(name) and type(name) == "string" and name ~= "" then return name end
+    return raw
+end
+
 local function ChannelKey(channelName, zoneChannelID, channelBaseName)
     local name = channelBaseName
     if type(name) ~= "string" or name == "" then
         name = type(channelName) == "string" and channelName:gsub("^%d+%.%s*", "") or nil
     end
     if not name or name == "" then return nil end
+    name = CommunityName(name)
     if type(zoneChannelID) == "number" and zoneChannelID > 0 then
         name = name:gsub("%s+%-%s+.*$", "")
     end
@@ -526,6 +541,8 @@ function Store.OnChatEvent(event, text, sender, _, channelName, _, _, zoneChanne
         return
     end
     if type(text) ~= "string" then return end
+    -- A Battle.net community speaks with accounts, whose protected names cannot be kept.
+    if subtype == "COMMUNITIES_CHANNEL" and type(sender) == "string" and sender:find("^|K") then return end
 
     local channel
     if category == "CHANNEL" then
@@ -599,7 +616,7 @@ local CHAT_EVENTS = {
     "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
     "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
     "CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM",
-    "CHAT_MSG_CHANNEL",
+    "CHAT_MSG_CHANNEL", "CHAT_MSG_COMMUNITIES_CHANNEL",
 }
 
 -- One of the account's characters. A GUID decides, as for the lists: whoever takes a character's old name

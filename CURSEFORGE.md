@@ -6,9 +6,11 @@ finds any of it in seconds, and remembers the players worth remembering.
 ## Chat archive
 
 - **Records what you choose**: guild, officer, party, raid, instance, whispers, Battle.net whispers, say,
-  yell, emotes and every numbered or custom channel. Each type and each channel can be switched off.
+  yell, emotes, every numbered or custom channel and your communities. Each type and each channel can be
+  switched off.
 - **Search from the chat frame**: click the magnifying glass on the chat frame's button bar, or type
-  `/cha`. A panel opens above your chat tabs. Filter by text, sender, channel and date range.
+  `/cha`. A panel opens above your chat tabs. Filter by text, sender, channel and date range, or click a
+  channel's name in a line to see that channel alone.
 - **Works like the chat frame**: click a name to whisper, right-click for the player menu, Shift-click to
   look them up with `/who`, and hover item, quest and achievement links for tooltips.
 - **Shared between your characters**: guild and channel chat heard by one character shows up for your
@@ -37,12 +39,14 @@ finds any of it in seconds, and remembers the players worth remembering.
 
 ## Friends
 
-- **Know your friends at a glance**: a blue pair of figures after the name of a Battle.net friend playing
-  that character, a gold pair for a character on your friends list, in chat and in the archive.
-- **Who they are**: right-click the name (Daylight UI's chat too) or hover it in the archive for the
-  Battle.net account or "Friend", their level and zone, and your note on them.
-- **Battle.net whispers with your note**: the note you set on a Battle.net friend in the friends list shows
-  beside their name, so you always know who is whispering.
+- **Know your friends at a glance**: a blue pair of figures after the name of a Battle.net friend's
+  character, a gold pair for a character on your friends list, in chat and in the archive. A Battle.net
+  friend's characters stay marked while they are offline or on another one.
+- **Who they are**: right-click the name (Daylight UI's chat, the guild and community lists too) or hover
+  it in the archive for the Battle.net account or "Friend", the character they are on now, their level
+  and zone, and your note on them.
+- **Battle.net whispers that say who**: the character the friend is on and the note you set on them in the
+  friends list show beside their name, so you always know who is whispering.
 
 ## Sharing
 
@@ -82,8 +86,8 @@ Free software under the GNU General Public License v3.0 or later.
 
 ## 聊天记录
 
-- **按需记录**：公会、官员、小队、团队、副本、密语、战网密语、说、大喊、表情，以及所有编号频道和自定义频道，每一类、每个频道都可以单独关闭。
-- **在聊天框上直接搜索**：点聊天框按钮栏上的放大镜，或输入 `/cha`，聊天标签上方会弹出面板，可按关键词、发言人、频道和日期筛选。
+- **按需记录**：公会、官员、小队、团队、副本、密语、战网密语、说、大喊、表情、所有编号频道和自定义频道，以及你加入的社区，每一类、每个频道都可以单独关闭。
+- **在聊天框上直接搜索**：点聊天框按钮栏上的放大镜，或输入 `/cha`，聊天标签上方会弹出面板，可按关键词、发言人、频道和日期筛选，点消息前的频道名可只看这个频道。
 - **和聊天框一样好用**：左键名字密语，右键打开玩家菜单，Shift 点名字用 `/who` 查询，物品、任务、成就链接可以悬停查看。
 - **多角色共享**：一个角色在公会或频道里记下的聊天，同公会、同频道的其他角色也能看到，只存一份；战网密语全账号可见。说、小队、密语只属于当时在场的角色。
 - **多个服务器互不影响**：每个服务器的记录各自独立，条数上限分别计算；删除记录只删当前服务器。
@@ -102,9 +106,9 @@ Free software under the GNU General Public License v3.0 or later.
 
 ## 好友
 
-- **一眼认出好友**：战网好友正在玩的角色名字后显示蓝色双人图标，游戏好友名单上的角色显示金色双人图标，聊天框和档案里都有。
-- **对方是谁**：右键名字（Daylight UI 的聊天框也可以），或在档案里悬停名字，可看到战网账号或「游戏好友」、等级、区域和你写的备注。
-- **战网密语带备注**：在好友列表里给战网好友设置的备注会显示在名字旁，再也不会分不清是谁在密你。
+- **一眼认出好友**：战网好友的角色名字后显示蓝色双人图标，游戏好友名单上的角色显示金色双人图标，聊天框和档案里都有；战网好友下线或换号后，他的角色照样认得。
+- **对方是谁**：右键名字（Daylight UI 的聊天框、公会和社区成员列表也可以），或在档案里悬停名字，可看到战网账号或「游戏好友」、正在玩的角色、等级、区域和你写的备注。
+- **战网密语一看就知道是谁**：对方正在玩的角色和你在好友列表里给他设置的备注都显示在名字旁，再也不会分不清是谁在密你。
 
 ## 分享
 

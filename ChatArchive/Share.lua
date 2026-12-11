@@ -25,7 +25,7 @@ local STALE = 60                      -- seconds without a part before a half-re
 local ANSWER_WAIT = 180               -- seconds after the last part to wait for the other player's answer
 local COOLDOWN = 60                   -- seconds a declined sender's shares are ignored
 local MAX_OFFERS = 5                  -- shares waiting for an answer, from different players
-local KINDS = { "black", "good", "note" }
+local KINDS = { "good", "note", "black" }
 local KIND_SET = { black = true, good = true, note = true }
 -- Both ends use these: the sender refuses what the receiver would drop.
 local LIMITS = { entries = 300, notes = 200, chars = 500, bytes = 2048, name = 64 }

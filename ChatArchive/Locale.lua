@@ -19,7 +19,7 @@ local enUS = {
 
     -- Chat frame button -------------------------------------------------------------------------
     BUTTON_HINT = "Click to search your chat history (/cha)",
-    BUTTON_LISTS_HINT = "Right-click for the blacklist, good deeds and notes",
+    BUTTON_LISTS_HINT = "Right-click for good deeds, notes and the blacklist",
 
     -- Search window -----------------------------------------------------------------------------
     SEARCH_HINT = "Text",
@@ -27,7 +27,9 @@ local enUS = {
     FROM_HINT = "From date",
     TO_HINT = "To date",
     CHANNELS = "Channels",
-    CHANNELS_COUNT = "Channels (%d)",
+    CHANNEL_FILTER = "Channel: %s",              -- the channel filter's button: CHANNEL_ALL, a channel, CHANNELS_COUNT
+    CHANNEL_ALL = "all",
+    CHANNELS_COUNT = "%d picked",
     ALL_CHANNELS = "All channels",
     RESET = "Reset",
     SETTINGS = "Settings",
@@ -41,7 +43,7 @@ local enUS = {
 
     -- Archived lines ----------------------------------------------------------------------------
     TO = "To %s: ",                             -- fallback for whispers you sent
-    CHANNEL_LINE = "[%s] %s: ",                 -- channel, sender
+    CHANNEL_LINE = "%s %s: ",                   -- channel tag ("[Trade]", a link), sender
     SPEAKER_LINE = "%s: ",                      -- sender, when the client has no format of its own
     UNKNOWN_BN = "Battle.net friend",
     GAP = "Not recorded: %d (chat is restricted here: an encounter, instance or PvP match).",
@@ -131,7 +133,7 @@ local enUS = {
     FRIEND_LEVEL = "Level %d",
     FRIEND_LEVEL_AREA = "Level %d, %s",         -- level, zone
     FRIEND_NOTE = "Note: %s",
-    BNET_NOTE = "%s (%s)",                      -- a Battle.net name in chat, the player's note on that friend
+    BNET_NOTE = "%s (%s)",                      -- a Battle.net name; the character they are on, the note on them
     ENTRY_SHARED = "Shared %s by %s",           -- date it came, the player who shared it
     ENTRY_CHANGED_SUFFIX = ", last changed %s", -- after BLACKLIST_SINCE: date of the latest change
     NOTE_WHO = "%s, by %s",                     -- date, character that wrote the note
@@ -205,7 +207,7 @@ translations.zhCN = {
 
     -- Chat frame button
     BUTTON_HINT = "点击搜索聊天记录（/cha）",
-    BUTTON_LISTS_HINT = "右键打开黑名单、好人和记事",
+    BUTTON_LISTS_HINT = "右键打开好人、记事和黑名单",
 
     -- Search window
     SEARCH_HINT = "关键词",
@@ -213,7 +215,9 @@ translations.zhCN = {
     FROM_HINT = "起始日期",
     TO_HINT = "截止日期",
     CHANNELS = "频道",
-    CHANNELS_COUNT = "频道（%d）",
+    CHANNEL_FILTER = "频道：%s",
+    CHANNEL_ALL = "全部",
+    CHANNELS_COUNT = "已选 %d 个",
     ALL_CHANNELS = "全部频道",
     RESET = "重置",
     SETTINGS = "设置",
@@ -227,7 +231,7 @@ translations.zhCN = {
 
     -- Archived lines
     TO = "发送给 %s：",
-    CHANNEL_LINE = "[%s] %s：",
+    CHANNEL_LINE = "%s %s：",
     SPEAKER_LINE = "%s：",
     UNKNOWN_BN = "战网好友",
     GAP = "有 %d 条消息未能记录：此处聊天受暴雪限制（首领战、副本或 PvP 比赛）。",

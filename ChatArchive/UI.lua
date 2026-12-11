@@ -41,11 +41,17 @@ local function SortedChannels()
     return list
 end
 
+-- "Channel: all", "Channel: Trade" or "Channel: 2 picked", so the button reads as the filter it is.
 local function UpdateChannelText()
-    local n = 0
-    for _ in pairs(selectedChannels) do n = n + 1 end
-    local text = n == 0 and L.ALL_CHANNELS or L.CHANNELS_COUNT:format(n)
-    if frame.Channels.SetText then frame.Channels:SetText(text) end
+    local keys = {}
+    for key in pairs(selectedChannels) do keys[#keys + 1] = key end
+    local shown = L.CHANNEL_ALL
+    if #keys == 1 then
+        shown = keys[1]:sub(1, 1) == "#" and keys[1]:sub(2) or Query.CategoryLabel(keys[1])
+    elseif #keys > 1 then
+        shown = L.CHANNELS_COUNT:format(#keys)
+    end
+    if frame.Channels.SetText then frame.Channels:SetText(L.CHANNEL_FILTER:format(shown)) end
 end
 
 local function Toggle(key)
@@ -53,6 +59,17 @@ local function Toggle(key)
     UpdateChannelText()
     UI.Refresh()
     return MenuResponse and MenuResponse.Refresh
+end
+
+-- A channel's name clicked in a result: that channel alone, or every channel again when it already was.
+local function OnlyChannel(name)
+    local key, n = "#" .. name, 0
+    for _ in pairs(selectedChannels) do n = n + 1 end
+    local alone = n == 1 and selectedChannels[key]
+    wipe(selectedChannels)
+    if not alone then selectedChannels[key] = true end
+    UpdateChannelText()
+    UI.Refresh()
 end
 
 local function ChannelMenu(_, root)
@@ -106,7 +123,10 @@ local TOOLTIP_LINKS = {
     currency = true, instancelock = true, keystone = true, azessence = true, mount = true, conduit = true,
 }
 
+local CHANNEL_LINK = Query.CHANNEL_LINK:sub(3)   -- the link as a click hands it over, without "|H"
+
 local function OnHyperlinkClick(_, link, text, button)
+    if link:sub(1, #CHANNEL_LINK) == CHANNEL_LINK then return OnlyChannel(link:sub(#CHANNEL_LINK + 1)) end
     local linkType = link:match("^([^:]+)")
     local name, guid = nil, nil
     if linkType == "player" then name, guid = ns.Social.ParsePlayerLink(link) end
@@ -265,7 +285,7 @@ local function BuildSettings(parent)
 
     local clear = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     clear:SetHeight(20)
-    clear:SetPoint("BOTTOMRIGHT", 0, 14)
+    clear:SetPoint("BOTTOMRIGHT", 0, 22)
     clear:SetText(L.CLEAR)
     clear:SetWidth(math.max(120, clear:GetTextWidth() + 24))
     clear:SetScript("OnClick", function() StaticPopup_Show("CHATARCHIVE_CLEAR") end)
@@ -324,10 +344,10 @@ local function BuildBlacklist(parent)
         good = { tab = L.TAB_GOOD, hint = L.GOOD_TEXT_HINT, add = L.GOOD_ADD_BUTTON, note = L.GOOD_BY_NAME, count = L.GOOD_COUNT },
         note = { tab = L.TAB_NOTE, hint = L.NOTE_TEXT_HINT, add = L.GOOD_ADD_BUTTON, note = L.NOTE_BY_NAME, count = L.NOTE_COUNT },
     }
-    panel.kind = "black"
+    panel.kind = "good"
     panel.Tabs = {}
     local previous
-    for _, kind in ipairs({ "black", "good", "note" }) do
+    for _, kind in ipairs({ "good", "note", "black" }) do
         local tab = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         tab:SetSize(70, 20)
         if previous then tab:SetPoint("LEFT", previous, "RIGHT", 4, 0) else tab:SetPoint("TOPLEFT", 0, 0) end
@@ -336,6 +356,11 @@ local function BuildBlacklist(parent)
         panel.Tabs[kind] = tab
         previous = tab
     end
+    -- The page shown: a bar under its tab, as tabs mark theirs (a disabled button read as the one not chosen).
+    local gold = NORMAL_FONT_COLOR
+    panel.TabBar = panel:CreateTexture(nil, "OVERLAY")
+    panel.TabBar:SetHeight(2)
+    panel.TabBar:SetColorTexture(gold and gold.r or 1, gold and gold.g or 0.82, gold and gold.b or 0)
 
     local add = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     add:SetSize(60, 20)
@@ -469,7 +494,9 @@ local function BuildBlacklist(parent)
 
     function panel:SetKind(kind)
         self.kind = kind
-        for tabKind, tab in pairs(self.Tabs) do tab:SetEnabled(tabKind ~= kind) end
+        self.TabBar:ClearAllPoints()
+        self.TabBar:SetPoint("TOPLEFT", self.Tabs[kind], "BOTTOMLEFT", 4, -1)
+        self.TabBar:SetPoint("TOPRIGHT", self.Tabs[kind], "BOTTOMRIGHT", -4, -1)
         reason.hint:SetText(KIND_TEXT[kind].hint)
         add:SetText(KIND_TEXT[kind].add)
         note:SetText(KIND_TEXT[kind].note)
@@ -609,24 +636,31 @@ local function Build()
     end
     tinsert(UISpecialFrames, "ChatArchiveFrame")
 
-    local reset = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    reset:SetSize(56, 20)
-    reset:SetPoint("TOPRIGHT", -26, -1)
-    reset:SetText(L.RESET)
-    reset:SetScript("OnClick", function() UI.SetFields({}) end)
-    frame.Reset = reset
-
+    -- Along the bottom bar right of the status line, as the game's windows of this kind have theirs: up in
+    -- the title bar they sat on its edge, and under its art in the default UI. Reset goes last, leaving no
+    -- gap on the pages without it.
+    local function Fit(button) button:SetWidth(math.max(56, button:GetTextWidth() + 20)) end
     local settingsButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    settingsButton:SetSize(56, 20)
-    settingsButton:SetPoint("RIGHT", reset, "LEFT", -4, 0)
+    settingsButton:SetHeight(18)
+    settingsButton:SetPoint("BOTTOMRIGHT", -8, 3)
     settingsButton:SetText(L.SETTINGS)
+    Fit(settingsButton)
     frame.SettingsButton = settingsButton
 
     local blacklistButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    blacklistButton:SetSize(56, 20)
+    blacklistButton:SetHeight(18)
     blacklistButton:SetPoint("RIGHT", settingsButton, "LEFT", -4, 0)
     blacklistButton:SetText(L.LISTS_BUTTON)
+    Fit(blacklistButton)
     frame.BlacklistButton = blacklistButton
+
+    local reset = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    reset:SetHeight(18)
+    reset:SetPoint("RIGHT", blacklistButton, "LEFT", -4, 0)
+    reset:SetText(L.RESET)
+    Fit(reset)
+    reset:SetScript("OnClick", function() UI.SetFields({}) end)
+    frame.Reset = reset
 
     frame.Sender = NewBox(frame, 110, L.SENDER_HINT)
     frame.Sender:SetPoint("TOPRIGHT", -12, -28)
@@ -692,6 +726,8 @@ local function Build()
         self.Blacklist:SetShown(mode == "blacklist")
         settingsButton:SetText(mode == "settings" and L.BACK or L.SETTINGS)
         blacklistButton:SetText(mode == "blacklist" and L.BACK or L.LISTS_BUTTON)
+        Fit(settingsButton)
+        Fit(blacklistButton)
         if mode == "search" then UI.Refresh() end
     end
     settingsButton:SetScript("OnClick", function() frame:SetMode(frame.mode == "settings" and "search" or "settings") end)
@@ -829,9 +865,9 @@ local function CreateChatButton()
     button:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" and MenuUtil and MenuUtil.CreateContextMenu then
             MenuUtil.CreateContextMenu(self, function(_, root)
-                root:CreateButton(L.TAB_BLACK, function() UI.OpenList("black") end)
                 root:CreateButton(L.TAB_GOOD, function() UI.OpenList("good") end)
                 root:CreateButton(L.TAB_NOTE, function() UI.OpenList("note") end)
+                root:CreateButton(L.TAB_BLACK, function() UI.OpenList("black") end)
             end)
         else
             UI.Toggle()

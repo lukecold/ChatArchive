@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Community chat is kept too, as a channel named after the community.
+- Click a channel's name in the archive to see that channel alone, and again to see every channel. The
+  channel filter reads "Channel: all", "Channel: Trade" or "Channel: 2 picked".
+- Battle.net whispers in chat show the character the friend is on, before your note.
+- A Battle.net friend's characters you have seen them play stay marked when they are offline or on
+  another character; their tooltip and menu say which character they are on now.
+- Friend info and the lists in the guild's and communities' member menus.
+- Lists page: tabs in the order good deeds, notes, blacklist, with a bar under the one shown; the window's
+  buttons sit on its bottom bar, visible in the default UI too.
+- Nameplate marks sit right after the name, Daylight UI's plates included, and keep working on plates the
+  game reuses.
+
 ## 1.1.0
 
 - Friends are marked after their name in chat and in the archive: a blue pair of figures for a Battle.net

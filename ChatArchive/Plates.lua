@@ -1,15 +1,45 @@
 local _, ns = ...
 local Store, Social = ns.Store, ns.Social
 
--- The list marks of a listed player beside the health bar of their nameplate, as beside their name in chat.
+-- The list marks of a listed player right after the name on their nameplate, as after their name in chat.
 local Plates = {}
 ns.Plates = Plates
 
 local SIZE = 16
 local shown = {}   -- nameplate unit token -> its nameplate, while it is up
-local marks = {}   -- nameplate -> the frame holding its marks
+local marks = {}   -- nameplate unit token -> the frame holding its marks, while it is on that plate
+local spare = {}   -- mark frames on no plate
 
 local function IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
+
+-- The game reuses its plates, and one carrying a unit addons may not touch makes everything on it
+-- forbidden for good. So a mark sits on a plate only while its unit is up, and one turned forbidden is
+-- dropped.
+local function Forbidden(f)
+    local ok, no = pcall(f.IsForbidden, f)
+    return not ok or no == true
+end
+
+local function TakeMark(plate)
+    local mark = table.remove(spare)
+    if not mark then
+        mark = CreateFrame("Frame")
+        mark.icons = {}
+    end
+    mark:SetParent(plate)
+    if Forbidden(mark) then return nil end
+    return mark
+end
+
+local function ReleaseMark(unit)
+    local mark = marks[unit]
+    marks[unit] = nil
+    if not mark or Forbidden(mark) then return end
+    mark:Hide()
+    mark:ClearAllPoints()
+    mark:SetParent(nil)
+    spare[#spare + 1] = mark
+end
 
 -- nil for a nameplate the client keeps from addons (forbidden, as friendly ones are in instances).
 local function PlateOf(unit)
@@ -26,22 +56,54 @@ local function ListsOf(unit)
     return Social.ListsOf(name, guid)
 end
 
+-- The name the plate shows: Daylight UI draws nameplates of its own over the game's; else the game's.
+local function NameOf(unit, plate)
+    local API = type(DaylightUI) == "table" and DaylightUI.API
+    if type(API) == "table" and API.major == 1 and API.GetNameplate and API.GetPart then
+        local ok, own = pcall(API.GetNameplate, unit)
+        local found, name = false, nil
+        if ok and own then found, name = pcall(API.GetPart, own, "name") end
+        if found and name then return name end
+    end
+    return plate.UnitFrame and plate.UnitFrame.name
+end
+
+-- Just past the name's last letter, wherever the name sits in its box; beside the health bar when the
+-- plate shows no name.
+local function Spot(unit, plate)
+    local name = NameOf(unit, plate)
+    local width = name and name:IsVisible() and name:GetStringWidth()
+    if IsSecret(width) or type(width) ~= "number" or width <= 0 then
+        local unitFrame = plate.UnitFrame
+        return "RIGHT", unitFrame and unitFrame.HealthBarsContainer or plate, "LEFT", -2
+    end
+    local justify = name:GetJustifyH()
+    if justify == "LEFT" then return "LEFT", name, "LEFT", width + 2 end
+    if justify == "RIGHT" then return "LEFT", name, "RIGHT", 2 end
+    return "LEFT", name, "CENTER", width / 2 + 2
+end
+
+local function Place(mark, unit, plate)
+    local point, to, toPoint, x = Spot(unit, plate)
+    mark:ClearAllPoints()
+    mark:SetPoint(point, to, toPoint, x, 0)
+end
+
 local function Update(unit, plate)
-    local kinds, mark = ListsOf(unit), marks[plate]
-    if #kinds == 0 then
-        if mark then mark:Hide() end
-        return
+    local kinds = ListsOf(unit)
+    if #kinds == 0 then return ReleaseMark(unit) end
+    local mark = marks[unit]
+    if mark and (Forbidden(mark) or mark:GetParent() ~= plate) then
+        ReleaseMark(unit)
+        mark = nil
     end
     if not mark then
-        mark = CreateFrame("Frame", nil, plate)
-        mark.icons = {}
-        marks[plate] = mark
+        if Forbidden(plate) then return end
+        mark = TakeMark(plate)
+        if not mark then return end
+        marks[unit] = mark
     end
-    -- Unit frames are pooled and move between nameplates: anchor to the one this plate holds now.
-    local unitFrame = plate.UnitFrame
-    local bar = unitFrame and unitFrame.HealthBarsContainer or plate
-    mark:ClearAllPoints()
-    mark:SetPoint("RIGHT", bar, "LEFT", -2, 0)
+    Place(mark, unit, plate)
     mark:SetSize(#kinds * SIZE, SIZE)
     for i, kind in ipairs(kinds) do
         local icon = mark.icons[i]
@@ -72,10 +134,10 @@ frame:SetScript("OnEvent", function(_, event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
         local plate = PlateOf(unit)
         shown[unit] = plate
-        if plate then Update(unit, plate) end
+        -- A frame later: the plate has its name by then, Daylight UI's own plate included.
+        if plate then C_Timer.After(0, function() if shown[unit] == plate then Update(unit, plate) end end) end
     else
-        local plate = shown[unit]
         shown[unit] = nil
-        if plate and marks[plate] then marks[plate]:Hide() end
+        ReleaseMark(unit)
     end
 end)

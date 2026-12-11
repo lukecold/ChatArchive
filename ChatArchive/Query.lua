@@ -202,13 +202,17 @@ local function BNLink(tag)
     return "[" .. short .. "]"
 end
 
+Query.CHANNEL_LINK = "|Haddon:ChatArchive:channel:"
+
 local function Prefix(subtype, link, channel)
     if subtype == "WHISPER_INFORM" or subtype == "BN_WHISPER_INFORM" then
         local fmt = _G["CHAT_" .. subtype .. "_GET"]
         return fmt and fmt:format(link) or L.TO:format(link)
     end
-    if subtype == "CHANNEL" then
-        return L.CHANNEL_LINE:format(channel or L.UNKNOWN_NAME, link)
+    if Store.CATEGORY_OF[subtype] == "CHANNEL" then
+        -- The channel's name filters the archive to that channel when clicked (UI).
+        local tag = channel and (Query.CHANNEL_LINK .. channel .. "|h[" .. channel .. "]|h") or ("[" .. L.UNKNOWN_NAME .. "]")
+        return L.CHANNEL_LINE:format(tag, link)
     end
     local fmt = _G["CHAT_" .. subtype .. "_GET"]
     if fmt then return fmt:format(link) end
@@ -216,6 +220,8 @@ local function Prefix(subtype, link, channel)
 end
 
 local function Color(subtype)
+    -- A community's lines in the channels' colour: the client gives community chat none of its own.
+    if Store.CATEGORY_OF[subtype] == "CHANNEL" then subtype = "CHANNEL" end
     local info = ChatTypeInfo and ChatTypeInfo[subtype]
     if info and info.r then return info.r, info.g, info.b end
     return 1, 1, 1

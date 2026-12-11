@@ -52,6 +52,12 @@ local function NewObject(kind, name)
     end
     function methods:GetText() return self.text end
     function methods:GetTextWidth() return 7 * #(self.text or "") end
+    methods.GetStringWidth = methods.GetTextWidth
+    function methods:SetJustifyH(j) self.justifyH = j end
+    function methods:GetJustifyH() return self.justifyH or "CENTER" end
+    function methods:IsVisible() return self.shown end
+    function methods:SetEnabled(v) self.disabled = not v end
+    function methods:IsEnabled() return not rawget(self, "disabled") end
     function methods:HasFocus() return false end
     function methods:SetChecked(v) self.checked = v and true or false end
     function methods:GetChecked() return self.checked end
@@ -76,7 +82,12 @@ local function NewObject(kind, name)
     function methods:SetWidth(w) self.width = w end
     function methods:GetWidth() return self.width end
     function methods:GetParent() return self.parent end
-    function methods:SetParent(parent) self.parent = parent end
+    -- A plate carrying a unit addons may not touch makes a frame put on it forbidden, for good.
+    function methods:SetParent(parent)
+        self.parent = parent
+        if type(parent) == "table" and rawget(parent, "poisons") then self.forbidden = true end
+    end
+    function methods:IsForbidden() return rawget(self, "forbidden") == true end
     function methods:GetChildren() return unpack(self.children) end
     function methods:GetFont() return self.fontFile or "Fonts\\ARHei.ttf", self.fontSize or 14, self.fontFlags or "" end
     function methods:SetFont(file, size, flags) self.fontFile, self.fontSize, self.fontFlags = file, size, flags end
@@ -95,8 +106,11 @@ local function NewObject(kind, name)
     methods.SetHyperlink = methods.ItemRefSetHyperlink
     if kind == "CheckButton" then o.Text = NewObject("FontString") end
     -- Any other method is a no-op, except those the client being modelled lacks.
-    setmetatable(o, { __index = function(_, k)
+    setmetatable(o, { __index = function(self, k)
         if W.absent[k] then return nil end
+        if rawget(self, "forbidden") and k ~= "IsForbidden" then
+            return function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+        end
         return methods[k] or function() end
     end })
     if name then _G[name] = o end
@@ -250,7 +264,7 @@ local function InstallGlobals()
     -- hides it too, keeps the game's chat frames at alpha 0 and shows its own panel, which its plugin API
     -- (DaylightUI.API, major 1) hands out; its Attach serves only frames it reports made, never the panel.
     if W.chatBarHidden or W.daylight then ChatFrame1ButtonFrame.shown = false end
-    _G.DaylightUI, W.skinned = nil, nil
+    _G.DaylightUI, W.skinned, W.daylightPlates = nil, nil, {}
     if W.daylight then
         local panel = NewObject("Frame", "DaylightUIChatPanel")
         panel.width = 640
@@ -277,10 +291,13 @@ local function InstallGlobals()
             fn(Kit)
             return true
         end }
+        -- Its own nameplates (W.daylightPlates), with a name part.
         _G.DaylightUI = { API = { major = 1, minor = 17,
             GetFrame = function(name) if name == "chat" then return panel end end,
             Attach = function() return nil end,
             For = function() return view end,
+            GetNameplate = function(unit) return W.daylightPlates[unit] end,
+            GetPart = function(frame, part) return frame[part] end,
         } }
     end
     _G.ChatArchiveChatButton = nil
@@ -363,9 +380,17 @@ local function InstallGlobals()
         return chatFrame
     end
     W.senderFilters, W.menuMods, W.popups = {}, {}, {}
+    W.communities = W.communities or {}
     _G.ChatFrameUtil = {
         AddSenderNameFilter = function(cb) table.insert(W.senderFilters, cb) end,
         ForEachChatFrame = function(fn) for _, f in ipairs(W.chatFrames) do fn(f) end end,
+        -- A community's chat channel "Community:<club>:<stream>" as the chat shows it: the community's
+        -- name (W.communities), or "" while the client has not loaded the community.
+        ResolveChannelName = function(raw)
+            local club = tonumber(raw:match("^Community:(%d+):%d+$") or "")
+            if not club then return raw end
+            return W.communities[club] or ""
+        end,
     }
     _G.Menu = { ModifyMenu = function(tag, cb)
         W.menuMods[tag] = W.menuMods[tag] or {}
@@ -374,7 +399,9 @@ local function InstallGlobals()
     _G.type = function(v) if IsSecret(v) then return "string" end return type(v) end
     _G.IsModifiedClick = function() return W.modified == true end
     _G.IsControlKeyDown = function() return W.ctrl == true end
-    _G.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8,
+    -- The addon reads Enum.ClubMemberPresence by name; the numbers here are the fake's own.
+    _G.Enum = { ClubMemberPresence = { Unknown = 0, Online = 1, OnlineMobile = 2, Offline = 3, Away = 4, Busy = 5 },
+        SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8,
         AddOnMessageLockdown = 11, TargetOffline = 12 } }
     -- A stand-in for CBOR, deflate and base64 with the same contract: round-trips plain tables, and
     -- decoding anything else fails.
@@ -572,13 +599,42 @@ end
 
 -- A nameplate appears for a unit in W.units (opts.forbidden: one the client keeps from addons); its unit
 -- frame and health bar container are the parts the client builds.
+-- The plate's name shows the unit's first name (opts.nameHidden: it shows none); with W.daylight Daylight UI
+-- draws a plate of its own over it, with its own name. A frame passes after the plate appears.
 function W.ShowPlate(unit, opts)
+    opts = opts or {}
     local plate = NewObject("Frame")
     plate.UnitFrame = NewObject("Button")
     plate.UnitFrame.HealthBarsContainer = NewObject("Frame")
-    W.forbiddenPlates[unit] = opts and opts.forbidden or nil
+    plate.UnitFrame.name = NewObject("FontString")
+    local first = W.units[unit] and W.units[unit].name
+    plate.UnitFrame.name:SetText(type(first) == "string" and first or "")
+    if opts.nameHidden then plate.UnitFrame.name:Hide() end
+    if W.daylight then
+        local own = NewObject("Frame")
+        own.name = NewObject("FontString")
+        own.name:SetText(plate.UnitFrame.name:GetText())
+        W.daylightPlates[unit] = own
+    end
+    W.forbiddenPlates[unit] = opts.forbidden or nil
+    -- opts.reuse: the game's plate to show the unit on, as the game reuses its plates; opts.poisons: it
+    -- carries a unit addons may not touch, so what is put on it turns forbidden.
+    if opts.reuse then plate = opts.reuse end
+    plate.poisons = opts.poisons or nil
+    if opts.poisons then
+        -- Everything already on the plate turns forbidden with it.
+        local function on(o)
+            local up = rawget(o, "parent")
+            while type(up) == "table" do
+                if up == plate then return true end
+                up = rawget(up, "parent")
+            end
+        end
+        for _, o in ipairs(frames) do if on(o) then o.forbidden = true end end
+    end
     W.plates[unit] = plate
     W.Fire("NAME_PLATE_UNIT_ADDED", unit)
+    W.FlushTimers()
     return plate
 end
 
