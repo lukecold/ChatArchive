@@ -1,0 +1,66 @@
+name: publish
+
+# Releases a version from the Actions page (Run workflow, give the version): the TOC's version and the
+# changelog's "Unreleased" heading become it (tools/release_prep.py), in a commit GitHub makes and signs,
+# which is tagged v<version> and released by release.yml. A tag made with the workflow's own token starts
+# no other workflow, so release.yml is called directly.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, x.y.z, above the TOC's"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version and changelog
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 tools/release_prep.py "$VERSION"
+      - name: Commit and tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION already exists" >&2
+            exit 1
+          fi
+          # Through the API, so the commit is GitHub's and signed; expectedHeadOid refuses it if main moved.
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg head "$(git rev-parse HEAD)" \
+            --arg version "$VERSION" \
+            --arg toc "$(base64 -w0 ChatArchive/ChatArchive.toc)" \
+            --arg log "$(base64 -w0 CHANGELOG.md)" \
+            '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: "main"},
+                expectedHeadOid: $head,
+                message: {headline: ("chore: release " + $version),
+                          body: ("The TOC version and the changelog notes become " + $version + ".")},
+                fileChanges: {additions: [
+                  {path: "ChatArchive/ChatArchive.toc", contents: $toc},
+                  {path: "CHANGELOG.md", contents: $log}]}}}}' > commit.json
+          oid=$(gh api graphql --input commit.json --jq .data.createCommitOnBranch.commit.oid)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$oid" > /dev/null
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: prepare
+    uses: ./.github/workflows/release.yml
+    with:
+      ref: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit

@@ -51,7 +51,7 @@
 - 测试：`luajit tests/test_chatarchive.lua`
 - 发布包：`python3 tools/package.py`
 - 对照各客户端界面源码检查接口：`python3 tools/check_api.py <源码检出>`
-- 发布：提高 TOC 里的 `## Version`，在 `CHANGELOG.md` 写好这一版，推送标签 `v<版本>`，GitHub Actions 会测试、打包并上传到 CurseForge。
+- 发布：在 `CHANGELOG.md` 的 `## Unreleased` 下写好这一版的说明，然后在 GitHub 运行 **publish** 工作流（Actions → publish → Run workflow），填上版本号。它会改好 TOC 版本号和 changelog 标题、提交并打标签 `v<版本>`，再测试、打包，上传到 CurseForge 和 GitHub Releases。
 - 翻译：所有文字都在 `ChatArchive/Locale.lua`。
 
 ## 许可协议

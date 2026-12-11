@@ -2,11 +2,17 @@ name: release
 
 # Pushing a tag such as v1.0.1 tests the addon, then packages it (.pkgmeta) and uploads it to CurseForge
 # (the TOC's X-Curse-Project-ID, the CF_API_KEY secret of the "Curse Forge" environment) and to a GitHub
-# release.
+# release. publish.yml calls it with the tag it made.
 on:
   push:
     tags:
       - "v*"
+  workflow_call:
+    inputs:
+      ref:
+        description: "The tag to release"
+        required: true
+        type: string
 
 jobs:
   release:
@@ -21,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.ref || github.ref }}
       - name: Install LuaJIT
         run: sudo apt-get update && sudo apt-get install -y luajit
       - name: Tests

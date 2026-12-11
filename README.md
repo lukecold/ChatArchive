@@ -58,8 +58,9 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 - Tests: `luajit tests/test_chatarchive.lua`
 - Release zip: `python3 tools/package.py`
 - API audit against each client's interface source: `python3 tools/check_api.py <checkouts>`
-- Release: raise `## Version` in the TOC, add a `CHANGELOG.md` section, push a tag `v<version>`. GitHub
-  Actions tests, packages and uploads to CurseForge.
+- Release: write the notes under `## Unreleased` in `CHANGELOG.md`, then run the **publish** workflow
+  (Actions → publish → Run workflow) with the version. It sets the TOC's version and the changelog's
+  heading, commits, tags `v<version>`, tests, packages and uploads to CurseForge and GitHub Releases.
 - Translations: all text is in `ChatArchive/Locale.lua`.
 
 ## Licence
