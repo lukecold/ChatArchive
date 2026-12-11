@@ -2,6 +2,9 @@
 
 # ChatArchive
 
+**Download:** [CurseForge](https://www.curseforge.com/projects/1832648) (also in the CurseForge app), or the zip of a
+[GitHub release](https://github.com/lukecold/ChatArchive/releases).
+
 Saves the chat you choose and lets you search it, with a blacklist, good deeds and notes on players marked
 in chat and on nameplates.
 
