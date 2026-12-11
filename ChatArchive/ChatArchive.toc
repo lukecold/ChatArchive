@@ -6,7 +6,7 @@
 ## Notes-zhCN: 跨会话、跨角色保存你选择的聊天：按关键词、发言人、频道、日期搜索，名字和链接可直接点击。提供黑名单、好人记录和记事，在聊天框和血条上标记。
 ## Notes-zhTW: 跨会话、跨角色保存你选择的聊天：按关键词、发言人、频道、日期搜索，名字和链接可直接点击。提供黑名单、好人记录和记事，在聊天框和血条上标记。
 ## Author: kelu
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1832648
 ## IconTexture: Interface\Icons\INV_Misc_Note_02

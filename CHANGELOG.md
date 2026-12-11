@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Community chat is kept too, as a channel named after the community.
 - Click a channel's name in the archive to see that channel alone, and again to see every channel. The
