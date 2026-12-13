@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - The archive's results and the lists page have a scroll bar. The mouse wheel moves three lines, a page
   with Ctrl held, and to the oldest or newest line with Shift held.
