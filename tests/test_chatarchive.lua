@@ -363,6 +363,52 @@ test("a community's chat is kept as a channel under the community's name, and fi
     has(search("还没加载")[1], "[Community:789:1]")
 end)
 
+test("the results and the lists page scroll with a bar; the wheel moves three lines, a page with Ctrl, to an end with Shift", function()
+    fresh()
+    for i = 1, 40 do W.Chat("SAY", "第 " .. i .. " 条", "路人 甲") end
+    search("")
+    local box = ChatArchiveFrame.Results
+    eq(box.scrollBar ~= nil, true, "a scroll bar beside the results")
+    eq(box.scrollBar.noMouseWheel, true, "the wheel stays the archive's own")
+    box.visibleCount = 10
+    W.Run(box, "OnMouseWheel", 1)
+    eq(box:GetScrollOffset(), 3)
+    W.ctrl = true
+    W.Run(box, "OnMouseWheel", 1)
+    W.ctrl = nil
+    eq(box:GetScrollOffset(), 13, "Ctrl: a page")
+    W.shift = true
+    W.Run(box, "OnMouseWheel", 1)
+    eq(box:GetScrollOffset(), box:GetMaxScrollRange(), "Shift: the oldest")
+    W.Run(box, "OnMouseWheel", -1)
+    W.shift = nil
+    eq(box:GetScrollOffset(), 0, "and the newest")
+    W.Run(ChatArchiveFrame.BlacklistButton, "OnClick")
+    eq(ChatArchiveFrame.Blacklist.List.scrollBar ~= nil, true, "the lists page too")
+end)
+
+test("clearing a search keeps the line in view, now amid every line around it", function()
+    fresh()
+    for i = 1, 40 do W.Chat("SAY", (i % 10 == 0 and "特别的 " or "") .. "第 " .. i .. " 条", "路人 甲") end
+    local lines = search("特别")
+    eq(#lines, 4)
+    local box = ChatArchiveFrame.Results
+    box.visibleCount = 1
+    box:SetScrollOffset(2)              -- the match "第 20 条" in view
+    has(box.messages[#box.messages - 2].text, "第 20 条")
+    ChatArchiveFrame.Text:SetText("")
+    W.Run(ChatArchiveFrame.Text, "OnEnterPressed")
+    lines = W.Lines()
+    eq(#lines, 40)
+    local shown = box.messages[#box.messages - box:GetScrollOffset()].text
+    has(shown, "特别的 第 20 条", "the same line, now with the ones before and after it")
+    -- A new search goes to the newest matches as before.
+    ChatArchiveFrame.Text:SetText("特别")
+    W.Run(ChatArchiveFrame.Text, "OnEnterPressed")
+    W.Lines()
+    eq(box:GetScrollOffset(), 0)
+end)
+
 test("emotes show the name without brackets, like the chat frame", function()
     local ns = fresh()
     ns.Store.Settings().record.EMOTE = true

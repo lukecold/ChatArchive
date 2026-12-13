@@ -62,7 +62,19 @@ local function NewObject(kind, name)
     function methods:SetChecked(v) self.checked = v and true or false end
     function methods:GetChecked() return self.checked end
     function methods:AddMessage(m, r, g, b) table.insert(self.messages, { text = m, r = r, g = g, b = b }) end
-    function methods:Clear() self.messages = {} end
+    function methods:Clear() self.messages = {}; self.scrollOffset = 0 end
+    -- A message list's scroll position, as the client's: whole messages up from the newest at the bottom.
+    function methods:GetNumMessages() return #self.messages end
+    function methods:GetNumVisibleLines() return rawget(self, "visibleCount") or 10 end
+    function methods:GetMaxScrollRange() return math.max(#self.messages - (self:GetNumVisibleLines() - 1), 0) end
+    function methods:GetScrollOffset() return rawget(self, "scrollOffset") or 0 end
+    function methods:SetScrollOffset(o) self.scrollOffset = math.max(0, math.min(self:GetMaxScrollRange(), o)) end
+    function methods:ScrollUp() self:SetScrollOffset(self:GetScrollOffset() + 1) end
+    function methods:ScrollDown() self:SetScrollOffset(self:GetScrollOffset() - 1) end
+    function methods:PageUp() self:SetScrollOffset(self:GetScrollOffset() + self:GetNumVisibleLines()) end
+    function methods:PageDown() self:SetScrollOffset(self:GetScrollOffset() - self:GetNumVisibleLines()) end
+    function methods:ScrollToTop() self:SetScrollOffset(self:GetMaxScrollRange()) end
+    function methods:ScrollToBottom() self.scrollOffset = 0 end
     function methods:CreateFontString() return NewObject("FontString") end
     function methods:SetupMenu(generator) self.menuGenerator = generator end
     function methods:SetTitle(t) self.title = t end
@@ -312,7 +324,11 @@ local function InstallGlobals()
     _G.SlashCmdList = {}
     _G.MenuResponse = { Refresh = 2 }
     if W.locale == "enUS" then _G.YES, _G.NO = "Yes", "No" else _G.YES, _G.NO = "是", "否" end
-    _G.IsShiftKeyDown = function() return false end
+    _G.IsShiftKeyDown = function() return W.shift == true end
+    -- Blizzard's tie between a message list and a MinimalScrollBar; records what it joined.
+    _G.ScrollUtil = { InitScrollingMessageFrameWithScrollBar = function(list, bar, noMouseWheel)
+        list.scrollBar, bar.list, bar.noMouseWheel = bar, list, noMouseWheel
+    end }
     _G.C_Timer = {
         After = function(delay, fn) table.insert(timers, { fn = fn, delay = delay or 0 }) end,
         NewTimer = function(delay, fn)

@@ -17,7 +17,8 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 - Records the channels you pick: guild, officer, party, raid, instance, whispers, Battle.net whispers, say,
   yell, emotes, custom channels and communities.
 - Search panel above the chat frame: filter by text, sender, channel and date; click a channel's name in a
-  line to see that channel alone.
+  line to see that channel alone. Clearing a search keeps your place, with the lines around it.
+- Scroll bar; the wheel moves three lines, a page with Ctrl, to the oldest or newest line with Shift.
 - Results work like chat: click a name to whisper, right-click for the player menu, Shift-click for `/who`.
 - Guild and channel chat is shared between your characters in the same guild or channel.
 - Each server keeps its own history and message limit.

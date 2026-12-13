@@ -182,14 +182,37 @@ local function ReadFields()
     }
 end
 
+local shownRows = {}   -- the archive row of each line in the results, oldest first
+local anchorRow        -- the row to keep in view when the search refreshing now was cleared
+
+-- The row at the middle of what the results show now.
+local function MiddleRow()
+    local box, n = frame.Results, #shownRows
+    if n == 0 then return nil end
+    local k = n - box:GetScrollOffset() - math.floor(box:GetNumVisibleLines() / 2)
+    return shownRows[math.max(1, math.min(n, k))]
+end
+
+-- The first line at or after the row, in the middle of the results.
+local function CenterOn(row)
+    local box, n, at = frame.Results, #shownRows, #shownRows
+    for k, shown in ipairs(shownRows) do
+        if shown >= row then at = k break end
+    end
+    box:SetScrollOffset(math.max(0, n - at - math.floor(box:GetNumVisibleLines() / 2)))
+end
+
 local function Show(results)
     local box = frame.Results
     box:Clear()
+    wipe(shownRows)
     local first = math.max(1, #results - MAX_SHOWN + 1)
     for k = first, #results do
         box:AddMessage(Query.Format(results[k]))
+        shownRows[#shownRows + 1] = results[k]
     end
-    box:ScrollToBottom()
+    if anchorRow then CenterOn(anchorRow) else box:ScrollToBottom() end
+    anchorRow = nil
     if #results == 0 then
         frame.Status:SetText(L.NO_RESULTS)
     elseif #results > MAX_SHOWN then
@@ -207,6 +230,9 @@ function UI.Refresh()
         frame.Status:SetText("|cffff4040" .. err .. "|r")
         return
     end
+    -- A search cleared (its words or sender gone): the line looked at stays in view, amid all around it.
+    local searched = currentFilter and (#currentFilter.words > 0 or currentFilter.sender ~= "")
+    anchorRow = searched and #filter.words == 0 and filter.sender == "" and MiddleRow() or nil
     currentFilter = filter
     Query.RefreshFriends()
     Query.RunAsync(filter, Show)
@@ -324,6 +350,30 @@ local function Trim(text) return (text or ""):gsub("%s+", " "):match("^%s*(.-)%s
 
 -- The lists page, one tab per list (blacklist, good deeds): add anyone by typing a name (offered from
 -- the archive, friends and the group), and the list itself, newest first, each with a remove link.
+-- The wheel: three lines; with Ctrl, a page; with Shift, the oldest or the newest.
+local function OnWheel(self, delta)
+    if IsShiftKeyDown() then
+        if delta > 0 then self:ScrollToTop() else self:ScrollToBottom() end
+    elseif IsControlKeyDown() then
+        if delta > 0 then self:PageUp() else self:PageDown() end
+    else
+        for _ = 1, 3 do
+            if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+        end
+    end
+end
+
+-- A thin scroll bar beside a message list, as the chat frame has (MinimalScrollBar); the wheel stays OnWheel.
+local function AddScrollBar(list)
+    if not (ScrollUtil and ScrollUtil.InitScrollingMessageFrameWithScrollBar) then return nil end
+    local ok, bar = pcall(CreateFrame, "EventFrame", nil, list:GetParent(), "MinimalScrollBar")
+    if not ok or not bar then return nil end
+    bar:SetPoint("TOPLEFT", list, "TOPRIGHT", 4, 0)
+    bar:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 4, 0)
+    ScrollUtil.InitScrollingMessageFrameWithScrollBar(list, bar, true)
+    return bar
+end
+
 local function BuildBlacklist(parent)
     local panel = CreateFrame("Frame", nil, parent)
     panel:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, -28)
@@ -390,14 +440,15 @@ local function BuildBlacklist(parent)
 
     local list = CreateFrame("ScrollingMessageFrame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -80)
-    list:SetPoint("BOTTOMRIGHT", 0, 18)
+    list:SetPoint("BOTTOMRIGHT", -14, 18)
     list:SetFontObject(ChatFontNormal)
     list:SetJustifyH("LEFT")
     list:SetFading(false)
     list:SetMaxLines(1000)
     list:SetHyperlinksEnabled(true)
     list:EnableMouseWheel(true)
-    list:SetScript("OnMouseWheel", function(self, delta) if delta > 0 then self:ScrollUp() else self:ScrollDown() end end)
+    list:SetScript("OnMouseWheel", OnWheel)
+    AddScrollBar(list)
     list:SetScript("OnHyperlinkClick", function(self, link, text, button)
         local action, kind, listed = link:match("^addon:ChatArchive:(%a+):(%a+):(.+)$")
         if action == "unlist" then
@@ -687,22 +738,15 @@ local function Build()
 
     local results = CreateFrame("ScrollingMessageFrame", nil, frame)
     results:SetPoint("TOPLEFT", 12, -84)
-    results:SetPoint("BOTTOMRIGHT", -12, 26)
+    results:SetPoint("BOTTOMRIGHT", -26, 26)
     results:SetFontObject(ChatFontNormal)
     results:SetJustifyH("LEFT")
     results:SetFading(false)
     results:SetMaxLines(MAX_SHOWN)
     results:SetHyperlinksEnabled(true)
     results:EnableMouseWheel(true)
-    results:SetScript("OnMouseWheel", function(self, delta)
-        if IsShiftKeyDown() then
-            if delta > 0 then self:ScrollToTop() else self:ScrollToBottom() end
-        elseif delta > 0 then
-            self:ScrollUp(); self:ScrollUp(); self:ScrollUp()
-        else
-            self:ScrollDown(); self:ScrollDown(); self:ScrollDown()
-        end
-    end)
+    results:SetScript("OnMouseWheel", OnWheel)
+    frame.ResultsBar = AddScrollBar(results)
     results:SetScript("OnHyperlinkClick", OnHyperlinkClick)
     results:SetScript("OnHyperlinkEnter", OnHyperlinkEnter)
     results:SetScript("OnHyperlinkLeave", function()
@@ -717,6 +761,7 @@ local function Build()
     frame.Settings = BuildSettings(frame)
     frame.Blacklist = BuildBlacklist(frame)
     local searchWidgets = { frame.Text, frame.Sender, frame.From, frame.To, frame.Channels, frame.Characters, results, reset, frame.Status }
+    if frame.ResultsBar then searchWidgets[#searchWidgets + 1] = frame.ResultsBar end
     frame.mode = "search"
     -- One page at a time: the search, the settings or the blacklist.
     function frame:SetMode(mode)
@@ -781,10 +826,13 @@ end
 
 -- A running search picks new rows up itself; appending here too would show them twice.
 Store.OnAppend(function(row, pruned)
+    -- Pruning renumbers the rows: the lines shown no longer know theirs.
+    if pruned then wipe(shownRows) end
     if pruned or not frame or not frame:IsShown() or not currentFilter or row[2] == "GAP" or Query.IsRunning() then return end
     local i = Store.Count()
     if Store.Rows()[i] == row and Query.Matches(currentFilter, i) then
         frame.Results:AddMessage(Query.Format(i))
+        shownRows[#shownRows + 1] = i
     end
 end)
 

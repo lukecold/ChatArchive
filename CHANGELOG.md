@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The archive's results and the lists page have a scroll bar. The mouse wheel moves three lines, a page
+  with Ctrl held, and to the oldest or newest line with Shift held.
+- Clearing a search (its words or sender, or Reset) keeps the line you were looking at in view, now with
+  every line before and after it.
+
 ## 1.2.0
 
 - Community chat is kept too, as a channel named after the community.
