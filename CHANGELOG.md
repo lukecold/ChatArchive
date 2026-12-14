@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - The note of how many lines the game kept from the archive counts only the channels picked: with Whispers
   picked, only the whispers lost. A lost channel line counts for any channel picked, since the game hides
