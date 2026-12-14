@@ -202,13 +202,13 @@ local function CenterOn(row)
     box:SetScrollOffset(math.max(0, n - at - math.floor(box:GetNumVisibleLines() / 2)))
 end
 
-local function Show(results)
+local function Show(results, filter)
     local box = frame.Results
     box:Clear()
     wipe(shownRows)
     local first = math.max(1, #results - MAX_SHOWN + 1)
     for k = first, #results do
-        box:AddMessage(Query.Format(results[k]))
+        box:AddMessage(Query.Format(results[k], filter))
         shownRows[#shownRows + 1] = results[k]
     end
     if anchorRow then CenterOn(anchorRow) else box:ScrollToBottom() end
@@ -235,7 +235,7 @@ function UI.Refresh()
     anchorRow = searched and #filter.words == 0 and filter.sender == "" and MiddleRow() or nil
     currentFilter = filter
     Query.RefreshFriends()
-    Query.RunAsync(filter, Show)
+    Query.RunAsync(filter, function(results) Show(results, filter) end)
 end
 
 local refreshTimer
@@ -831,7 +831,7 @@ Store.OnAppend(function(row, pruned)
     if pruned or not frame or not frame:IsShown() or not currentFilter or row[2] == "GAP" or Query.IsRunning() then return end
     local i = Store.Count()
     if Store.Rows()[i] == row and Query.Matches(currentFilter, i) then
-        frame.Results:AddMessage(Query.Format(i))
+        frame.Results:AddMessage(Query.Format(i, currentFilter))
         shownRows[#shownRows + 1] = i
     end
 end)

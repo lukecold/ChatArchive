@@ -210,6 +210,39 @@ test("history survives /reload, secrets never reach the saved file", function()
     has(lines[3], "重载之后")
 end)
 
+test("a gap line counts only the lost lines of the channels picked", function()
+    fresh()
+    W.Chat("GUILD", "之前", "萨尔")
+    W.Fire("CHAT_MSG_PARTY", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 5, W.Secret(), 0)
+    W.Fire("CHAT_MSG_RAID", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 6, W.Secret(), 0)
+    W.Fire("CHAT_MSG_RAID_LEADER", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 7, W.Secret(), 0)
+    W.Fire("CHAT_MSG_WHISPER", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 8, W.Secret(), 0)
+    W.Fire("CHAT_MSG_CHANNEL", W.Secret(), W.Secret(), "", W.Secret(), "", "", W.Secret(), 0, W.Secret(), 0, 9, W.Secret(), 0)
+    W.Chat("GUILD", "之后", "萨尔")
+    W.Reload()
+    has(search("")[2], "有 5 条消息未能记录")
+    local lines = search("in:w")
+    eq(#lines, 1)
+    has(lines[1], "有 1 条消息未能记录")
+    has(search("in:raid in:p")[1], "有 3 条消息未能记录")
+    has(search("in:交易")[1], "有 1 条消息未能记录", "a lost channel line's channel is unknown: it counts for any")
+    has(search("in:channel in:w")[1], "有 2 条消息未能记录")
+    lines = search("in:guild")
+    eq(#lines, 2, "no lost guild lines: no gap line")
+    hasNot(table.concat(lines, ""), "未能记录")
+end)
+
+test("a gap line from before categories were kept still shows under every filter", function()
+    fresh()
+    W.Fire("CHAT_MSG_RAID", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 5, W.Secret(), 0)
+    W.Fire("CHAT_MSG_RAID", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 6, W.Secret(), 0)
+    local rows = ChatArchiveDB.rows
+    rows[#rows][8] = nil   -- as 1.3.0 wrote it
+    W.Reload()
+    has(search("in:guild")[1], "有 2 条消息未能记录")
+    has(search("")[1], "有 2 条消息未能记录")
+end)
+
 test("full-text search ignores markup and case, and needs every word", function()
     fresh()
     W.Chat("GUILD", "谁要 |cffa335ee|Hitem:19019|h[Thunderfury]|h|r 便宜卖", "阿尔萨斯")
@@ -1703,7 +1736,7 @@ test("a Battle.net whisper shows the friend's Battle.net note, in chat and in th
         "in chat: the character they are on, then the note")
     eq(W.ChatName("CHAT_MSG_BN_WHISPER_INFORM", "|Kq7|k", "|Kq7|k", nil, 32, 7), "|Kq7|k（托达克 火锻，公会的法师）")
     W.Chat("BN_WHISPER", "在吗", "|Kq7|k", { bnSenderID = 7 })
-    has(search("")[1], "|h[|Kq7|k（公会的法师）]|h悄悄地说：在吗", "the archive: the note, not who they are on now")
+    has(search("")[1], "|h[|Kq7|k（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "the archive: the character then, and the note")
     W.friends[1].note = ""
     eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 33, 7), "|Kq7|k（托达克 火锻）")
     W.friends[1].character = nil
@@ -1717,6 +1750,25 @@ test("a Battle.net whisper shows the friend's Battle.net note, in chat and in th
     eq(GameTooltip.lines[2], "正在玩 托达克 火锻")
     eq(GameTooltip.lines[3], "60 级，铁炉堡")
     eq(GameTooltip.lines[4], "备注：公会的法师")
+end)
+
+test("an archived Battle.net whisper keeps the character the friend was on then, through a reload", function()
+    fresh()
+    befriend()
+    W.Chat("BN_WHISPER", "在吗", "|Kq7|k", { bnSenderID = 7 })
+    W.Chat("BN_WHISPER_INFORM", "在的", "|Kq7|k", { bnSenderID = 7 })
+    W.friends[1].character = nil
+    W.Chat("BN_WHISPER", "下线了", "|Kq7|k", { bnSenderID = 7 })
+    W.friends[1].character = { name = "吉安娜", guid = "Player-MAGE-24", level = 70, area = "达拉然" }
+    W.Reload()
+    local lines = search("")
+    has(lines[1], "|h[|Kq7|k（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "not the character they are on now")
+    has(lines[2], "发送给|HBNplayer:|Kq7|k:7:0:BN_WHISPER:0|h[|Kq7|k（托达克 火锻，公会的法师）]|h：在的",
+        "a whisper sent: the character of the friend whispered to")
+    has(lines[3], "|h[|Kq7|k（公会的法师）]|h悄悄地说：下线了", "out of WoW then: the note alone")
+    W.friends = {}
+    W.Reload()
+    has(search("")[1], "[Owl（托达克 火锻）]悄悄地说：在吗", "no longer a friend: the BattleTag's name and the character")
 end)
 
 test("the archive marks friends' lines too", function()

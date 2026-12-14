@@ -47,7 +47,8 @@ finds any of it in seconds, and remembers the players worth remembering.
   it in the archive for the Battle.net account or "Friend", the character they are on now, their level
   and zone, and your note on them.
 - **Battle.net whispers that say who**: the character the friend is on and the note you set on them in the
-  friends list show beside their name, so you always know who is whispering.
+  friends list show beside their name, so you always know who is whispering. The archive shows the
+  character they were on when they wrote.
 
 ## Sharing
 
@@ -64,7 +65,8 @@ code. Please report anything that looks wrong on your client.
 ## What Blizzard does not allow
 
 - During boss encounters, Mythic+ and PvP matches, and in dungeons and raids, the game hides chat from
-  addons. Those messages can't be recorded; ChatArchive notes how many were missed.
+  addons. Those messages can't be recorded; ChatArchive notes how many were missed, counting only the
+  channels you picked.
 - Guild chat from while you were offline can't be fetched: the server hands it to addons only in a form
   they cannot read.
 - History is saved on logout or `/reload`. A game crash loses the current session.
@@ -109,7 +111,7 @@ Free software under the GNU General Public License v3.0 or later.
 
 - **一眼认出好友**：战网好友的角色名字后显示蓝色双人图标，游戏好友名单上的角色显示金色双人图标，聊天框和档案里都有；战网好友下线或换号后，他的角色照样认得。
 - **对方是谁**：右键名字（Daylight UI 的聊天框、公会和社区成员列表也可以），或在档案里悬停名字，可看到战网账号或「游戏好友」、正在玩的角色、等级、区域和你写的备注。
-- **战网密语一看就知道是谁**：对方正在玩的角色和你在好友列表里给他设置的备注都显示在名字旁，再也不会分不清是谁在密你。
+- **战网密语一看就知道是谁**：对方正在玩的角色和你在好友列表里给他设置的备注都显示在名字旁，再也不会分不清是谁在密你。档案里显示的是对方发消息时玩的角色。
 
 ## 分享
 
@@ -121,7 +123,7 @@ Free software under the GNU General Public License v3.0 or later.
 
 ## 暴雪的限制
 
-- 首领战、大秘境、PvP 比赛中，以及在副本和团本里，游戏不让插件读取聊天，这些消息无法记录，插件会注明漏记了多少条。
+- 首领战、大秘境、PvP 比赛中，以及在副本和团本里，游戏不让插件读取聊天，这些消息无法记录，插件会注明漏记了多少条，只算你所选频道的。
 - 下线期间的公会聊天无法补回：服务器只以插件读不到的形式提供。
 - 记录在退出或 `/reload` 时保存，游戏崩溃会丢失本次会话的记录。
 

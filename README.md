@@ -35,7 +35,8 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 - A mark after Battle.net and in-game friends' names in chat and in the archive, kept on a Battle.net
   friend's characters while they are offline; right-click or hover the name for who they are, the
   character they are on, their level, zone and your note.
-- Battle.net whispers show the character the friend is on and your note on them beside their name.
+- Battle.net whispers show the character the friend is on and your note on them beside their name; in the
+  archive, the character they were on then.
 
 **Sharing**
 - Send lists to friends who use ChatArchive; they confirm before anything is added.
@@ -53,7 +54,7 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
 ## Limits
 
 - The game hides chat from addons in boss fights, Mythic+, PvP matches, dungeons and raids; the archive
-  notes how many lines were missed.
+  notes how many lines were missed, counting only the channels picked.
 - Guild chat from while you were offline can't be fetched.
 - History is saved on logout or `/reload`; a crash loses the session.
 

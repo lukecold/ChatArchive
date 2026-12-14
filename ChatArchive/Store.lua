@@ -5,10 +5,11 @@ ns.Store = Store
 
 -- Row layout (arrays keep ChatArchiveDB small; it is parsed in full at login):
 -- 1 time, 2 event subtype ("GUILD", "WHISPER_INFORM", "GAP", ...), 3 speaker or
--- whisper partner (string id), 4 text (count for GAP), 5 channel (string id),
--- 6 recording character (string id), 7 class file (string id), 8 unused (false), 9 the speaker's GUID
--- (string id), 10 the shared scope the line was heard in (string id). 9 and 10 are absent on rows
--- recorded before they were kept. Ids index db.strings; 0 is none.
+-- whisper partner (string id), 4 text (count for GAP), 5 channel (string id; for a Battle.net whisper the
+-- character the friend was on), 6 recording character (string id), 7 class file (string id), 8 for GAP the
+-- count of each category ({ RAID = 12 }), else unused (false), 9 the speaker's GUID (string id), 10 the
+-- shared scope the line was heard in (string id). Rows recorded before a field was kept lack 9, 10 and a
+-- gap's counts, and hold 0 for a whisper's character. Ids index db.strings; 0 is none.
 -- Rows stay in time order: Prune depends on it.
 --
 -- Shared scopes: guild, officer, channel and Battle.net chat is heard by every character of the account
@@ -479,19 +480,21 @@ function Store.NameForGUID(guid)
     return db.nameByGUID[guid]
 end
 
--- Consecutive restricted messages collapse into one GAP row; only the never-secret event name is used.
-local function AddGap()
+-- Consecutive restricted messages collapse into one GAP row, counted by category; only the never-secret
+-- event name is used. A row continued is always this session's, so it has its counts.
+local function AddGap(category)
     local now = time()
     local last = rows[#rows]
     local me = Store.Intern(playerName)
     if last and last[2] == "GAP" and last[6] == me and Store.sessionHasGap then
         last[4] = last[4] + 1
+        last[8][category] = (last[8][category] or 0) + 1
         last[1] = now
         Notify(last, false)
         return
     end
     Store.sessionHasGap = true
-    Append({ now, "GAP", 0, 1, 0, me, 0 })
+    Append({ now, "GAP", 0, 1, 0, me, 0, { [category] = 1 } })
 end
 
 -- channelBaseName carries the zone ("General - Elwynn Forest") for zone channels; keep the stable part.
@@ -517,10 +520,21 @@ local function ChannelKey(channelName, zoneChannelID, channelBaseName)
     return name
 end
 
-local function BattleTagOf(bnSenderID)
+-- The WoW character a Battle.net account is on, nil while it is not in WoW.
+function Store.PlayingCharacter(account)
+    local game = account and account.gameAccountInfo
+    if not game or game.clientProgram ~= "WoW" or game.isOnline == false then return nil end
+    local name = game.characterName
+    if IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- The BattleTag of a whisper's friend (the sender, or the one whispered to) and the character they are on.
+local function BNetFriendOf(bnSenderID)
     if type(bnSenderID) ~= "number" or not C_BattleNet or not C_BattleNet.GetAccountInfoByID then return nil end
     local info = C_BattleNet.GetAccountInfoByID(bnSenderID)
-    return info and info.battleTag
+    if not info then return nil end
+    return info.battleTag, Store.PlayingCharacter(info)
 end
 
 local function ClassOf(guid)
@@ -537,7 +551,7 @@ function Store.OnChatEvent(event, text, sender, _, channelName, _, _, zoneChanne
 
     if IsSecret(text) or IsSecret(sender) or IsSecret(guid) or IsSecret(bnSenderID)
         or IsSecret(channelName) or IsSecret(channelBaseName) or IsSecret(zoneChannelID) then
-        AddGap()
+        AddGap(category)
         return
     end
     if type(text) ~= "string" then return end
@@ -554,7 +568,7 @@ function Store.OnChatEvent(event, text, sender, _, channelName, _, _, zoneChanne
 
     local who, class
     if category == "BN_WHISPER" then
-        who = BattleTagOf(bnSenderID)
+        who, channel = BNetFriendOf(bnSenderID)
     else
         -- Kept exactly as the chat frame links it (GetPlayerLink(arg2, ...)).
         who = type(sender) == "string" and sender ~= "" and sender or nil

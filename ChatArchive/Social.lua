@@ -587,18 +587,17 @@ local function FriendListEntry(guid)
     end
 end
 
--- A Battle.net name with what tells that friend apart: the character they are on now (withCharacter, for a
--- line arriving; an old line's would be today's), then the note kept on them: "Name (Character, note)".
-function Social.WithBNetNote(name, bnetAccountID, withCharacter)
+-- A Battle.net name with what tells that friend apart: `character`, the one an archived line recorded them
+-- on (true for a line arriving: the one they are on now), then the note kept on them: "Name (Character, note)".
+function Social.WithBNetNote(name, bnetAccountID, character)
     if type(bnetAccountID) ~= "number" or not (C_BattleNet and C_BattleNet.GetAccountInfoByID) then return name end
     local account = C_BattleNet.GetAccountInfoByID(bnetAccountID)
     if not account then return name end
-    local parts = {}
-    local game = account.gameAccountInfo
-    if withCharacter and game and game.clientProgram == "WoW" and game.isOnline ~= false and Text(game.characterName) then
-        parts[#parts + 1] = Text(game.characterName)
-        Remember(Plain(game.playerGuid), account)
+    if character == true then
+        character = Store.PlayingCharacter(account)
+        if character then Remember(Plain(account.gameAccountInfo.playerGuid), account) end
     end
+    local parts = { character }
     parts[#parts + 1] = Text(account.note)
     if #parts == 0 then return name end
     return L.BNET_NOTE:format(name, table.concat(parts, L.SEPARATOR))
@@ -617,9 +616,8 @@ local function FriendLines(kind, account, guid)
         lines[1] = { L.FRIEND_BNET:format(who), r, g, b }
         local game = account.gameAccountInfo or {}
         local here = guid ~= nil and Plain(game.playerGuid) == guid
-        if game.clientProgram == "WoW" and game.isOnline ~= false and Text(game.characterName) and not here then
-            lines[#lines + 1] = { L.FRIEND_PLAYING:format(game.characterName), 1, 1, 1 }
-        end
+        local playing = Store.PlayingCharacter(account)
+        if playing and not here then lines[#lines + 1] = { L.FRIEND_PLAYING:format(playing), 1, 1, 1 } end
         if here or not guid then level, area = game.characterLevel, Text(game.areaName) end
         note = Text(account.note)
     else

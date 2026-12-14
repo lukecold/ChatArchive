@@ -86,6 +86,25 @@ function Query.ParseCommand(text)
     return fields
 end
 
+local function PicksChannel(channels)
+    for key in pairs(channels) do
+        if key:sub(1, 1) == "#" then return true end
+    end
+    return false
+end
+
+-- How many of a gap row's lost lines are in the categories the filter picks. A lost channel line's channel
+-- was secret, so it counts toward any channel picked; a gap from before categories were kept, toward all.
+local function GapCount(filter, row)
+    local counts = row[8]
+    if not (filter and filter.channels) or type(counts) ~= "table" then return row[4] end
+    local n = 0
+    for cat, count in pairs(counts) do
+        if filter.channels[cat] or (cat == "CHANNEL" and PicksChannel(filter.channels)) then n = n + count end
+    end
+    return n
+end
+
 local function WhoText(row)
     local who = Store.SpeakerOf(row)
     return who and who:lower() or ""
@@ -113,7 +132,7 @@ function Query.Matches(filter, i)
         end
     end
     if subtype == "GAP" then
-        return #filter.words == 0 and filter.sender == ""
+        return #filter.words == 0 and filter.sender == "" and GapCount(filter, row) > 0
     end
     if filter.sender ~= "" and not WhoText(row):find(filter.sender, 1, true) then return false end
     if #filter.words > 0 then
@@ -191,14 +210,16 @@ local function PlayerLink(name, class, bare, guid)
     return ns.Social.PlayerLink(name, text, guid)
 end
 
-local function BNLink(tag)
+-- `character`: the one the friend was on when the line was recorded.
+local function BNLink(tag, character)
     if not bnByTag then Query.RefreshFriends() end
     local info = tag and bnByTag[tag]
     if info and info.accountName and info.bnetAccountID and GetBNPlayerLink then
-        local shown = ns.Social.WithBNetNote(info.accountName, info.bnetAccountID)
+        local shown = ns.Social.WithBNetNote(info.accountName, info.bnetAccountID, character)
         return GetBNPlayerLink(info.accountName, "[" .. shown .. "]", info.bnetAccountID, 0, "BN_WHISPER", 0)
     end
     local short = tag and tag:gsub("#%d+$", "") or L.UNKNOWN_BN
+    if character then short = L.BNET_NOTE:format(short, character) end
     return "[" .. short .. "]"
 end
 
@@ -227,18 +248,19 @@ local function Color(subtype)
     return 1, 1, 1
 end
 
--- The row as a chat-frame line: names and links stay clickable. Returns text, r, g, b.
-function Query.Format(i)
+-- The row as a chat-frame line: names and links stay clickable; a gap counts what `filter` picks. Returns
+-- text, r, g, b.
+function Query.Format(i, filter)
     local row = Store.Rows()[i]
     local stamp = "|cff808080" .. date(L.DATE_TIME, row[1]) .. "|r "
     local subtype = row[2]
     if subtype == "GAP" then
-        return stamp .. L.GAP:format(row[4]), 0.6, 0.6, 0.6
+        return stamp .. L.GAP:format(GapCount(filter, row)), 0.6, 0.6, 0.6
     end
     local who = Store.String(row[3])
     local link
     if Store.CATEGORY_OF[subtype] == "BN_WHISPER" then
-        link = BNLink(who)
+        link = BNLink(who, Store.String(row[5]))
     elseif who then
         link = PlayerLink(Store.SpeakerOf(row), Store.String(row[7]), subtype == "EMOTE", Store.String(row[9]))
     else

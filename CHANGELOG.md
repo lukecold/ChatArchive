@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The note of how many lines the game kept from the archive counts only the channels picked: with Whispers
+  picked, only the whispers lost. A lost channel line counts for any channel picked, since the game hides
+  which channel it was. Notes written before this version still count every line.
+- In the archive, a Battle.net whisper shows the character the friend was on when it was sent, not the one
+  they are on now. Whispers recorded before this version show the note alone, as before.
+
 ## 1.3.0
 
 - The archive's results and the lists page have a scroll bar. The mouse wheel moves three lines, a page
