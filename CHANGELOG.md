@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - With Daylight UI's chat, the archive window has the chat panel's own border and background, which can
   differ from Daylight UI's other windows, and its lines the font, size, outline, shadow and line spacing
