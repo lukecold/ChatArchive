@@ -4,7 +4,8 @@ local _, ns = ...
 --
 -- To translate: copy the enUS table into `translations` under your client's GetLocale() code (deDE,
 -- frFR, ruRU, koKR, zhTW, ...), translate the values and keep the keys. Placeholders (%s, %d) must stay
--- in the same order; \n is a line break. Any key a translation leaves out is shown in English.
+-- in the same order; \n is a line break. Any key a translation leaves out is shown in English, and a
+-- client with no translation shows English throughout.
 -- The addon's name and description in the AddOns list are in ChatArchive.toc (## Title-xxXX, ## Notes-xxXX).
 
 local enUS = {
@@ -16,6 +17,11 @@ local enUS = {
     DAY = "%m-%d",
     SEPARATOR = ", ",
     UNKNOWN_NAME = "?",
+    -- Buttons: the game's own YES, ACCEPT... are in the client's language, which may be one without text here.
+    YES = "Yes",
+    NO = "No",
+    ACCEPT = "Accept",
+    CANCEL = "Cancel",
 
     -- Chat frame button -------------------------------------------------------------------------
     BUTTON_HINT = "Click to search your chat history (/cha)",
@@ -204,6 +210,10 @@ translations.zhCN = {
     TITLE = "聊天档案",
     MESSAGE = "%s：%s",
     SEPARATOR = "，",
+    YES = "是",
+    NO = "否",
+    ACCEPT = "接受",
+    CANCEL = "取消",
 
     -- Chat frame button
     BUTTON_HINT = "点击搜索聊天记录（/cha）",

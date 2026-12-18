@@ -596,13 +596,41 @@ local function DaylightChat()
     return ok and panel or nil
 end
 
+-- The message list of Daylight UI's own chat box (its "Daylight" chat style), which draws the chat in
+-- its own font and size; nil in its Classic style, where the game's chat frames show.
+local function DaylightChatLines()
+    local API = DaylightAPI()
+    if not API or not API.ChatLines then return nil end
+    local ok, lines = pcall(API.ChatLines, "main")
+    return ok and lines or nil
+end
+
 -- Daylight UI's skin engine calls a plugin's skin once, with its kit; windows made later are dressed
 -- with the kept kit.
 local daylightKit, skinAsked, skinWaiting, skinned = nil, false, {}, {}
+local chatLooked = {}   -- windows docked to the chat, which wear the chat panel's look
+
+-- Daylight UI's chat panel can have a border, corners and background of its own, unlike the windows
+-- Kit.Window dresses: a window docked to it takes the panel's shell settings, its colours of the moment
+-- (a hover's accent) left out. Only on a window the kit dressed, whose game art is gone.
+local SHELL_COLORS = { borderColor = true, bandColor = true, borderPair = true }
+local function ChatLook(window)
+    local Style = type(DaylightUI) == "table" and DaylightUI.Style
+    local chat = DaylightChat()
+    if not (daylightKit and skinned[window] and chat and type(Style) == "table" and Style.GetShell and Style.Shell) then return end
+    local ok, shell = pcall(Style.GetShell, chat)
+    if not ok or type(shell) ~= "table" or type(shell.opts) ~= "table" then return end
+    local opts = { quiet = true }
+    for k, v in pairs(shell.opts) do
+        if not SHELL_COLORS[k] then opts[k] = v end
+    end
+    pcall(Style.Shell, window, opts)
+end
 
 local function Dress(window)
     pcall(daylightKit.Window, window)
     pcall(daylightKit.Auto, window)
+    if chatLooked[window] then ChatLook(window) end
 end
 
 -- Gives a ChatArchive window Daylight UI's window look; nothing without Daylight UI. Called again
@@ -629,18 +657,27 @@ function UI.Skin(window)
     end)
 end
 
--- With Daylight UI's chat, lines in the font, size and outline it sets on the game's chat frames;
--- called on every open. A ScrollingMessageFrame redraws every line on SetFont.
+-- With Daylight UI's chat, lines in the font, size, outline, shadow and spacing of the chat as it shows:
+-- its chat box's, else the game's chat frames' (its Classic style); called on every open. A
+-- ScrollingMessageFrame redraws every line on SetFont, so only a change is set.
 function UI.ChatFont(...)
-    local chat = DEFAULT_CHAT_FRAME
-    if not DaylightChat() or not chat or not chat.GetFont then return end
+    if not DaylightChat() then return end
+    local chat = DaylightChatLines() or DEFAULT_CHAT_FRAME
+    if not chat or not chat.GetFont then return end
     local file, size, flags = chat:GetFont()
     if type(file) ~= "string" or type(size) ~= "number" then return end
     flags = flags or ""
+    local sx, sy, sr, sg, sb, sa, spacing
+    if chat.GetShadowOffset then sx, sy = chat:GetShadowOffset() end
+    if chat.GetShadowColor then sr, sg, sb, sa = chat:GetShadowColor() end
+    if chat.GetSpacing then spacing = chat:GetSpacing() end
     for i = 1, select("#", ...) do
         local lines = select(i, ...)
         local f, s, fl = lines:GetFont()
         if f ~= file or s ~= size or (fl or "") ~= flags then lines:SetFont(file, size, flags) end
+        if type(sx) == "number" and type(sy) == "number" then lines:SetShadowOffset(sx, sy) end
+        if type(sr) == "number" then lines:SetShadowColor(sr, sg, sb, sa or 1) end
+        if type(spacing) == "number" and lines:GetSpacing() ~= spacing then lines:SetSpacing(spacing) end
     end
 end
 
@@ -780,11 +817,13 @@ local function Build()
 
     frame:SetScript("OnShow", function()
         Dock()
+        ChatLook(frame)
         UI.ChatFont(results, frame.Blacklist.List)
         UI.Refresh()
     end)
     UpdateChannelText()
     frame:Hide()
+    chatLooked[frame] = true
     UI.Skin(frame)
 end
 
@@ -849,8 +888,8 @@ end
 
 StaticPopupDialogs["CHATARCHIVE_CLEAR"] = {
     text = L.CLEAR_CONFIRM,
-    button1 = YES,
-    button2 = NO,
+    button1 = L.YES,
+    button2 = L.NO,
     OnAccept = function()
         Store.Clear()
         if frame and frame.Settings:IsShown() then

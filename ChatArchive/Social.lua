@@ -835,12 +835,12 @@ local function BuildDialog()
     local cancel = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
     cancel:SetSize(96, 22)
     cancel:SetPoint("BOTTOMRIGHT", -18, 16)
-    cancel:SetText(CANCEL)
+    cancel:SetText(L.CANCEL)
     cancel:SetScript("OnClick", function() dialog:Hide() end)
     local accept = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
     accept:SetSize(96, 22)
     accept:SetPoint("RIGHT", cancel, "LEFT", -8, 0)
-    accept:SetText(ACCEPT)
+    accept:SetText(L.ACCEPT)
     dialog.Accept, dialog.Cancel = accept, cancel
 
     -- An existing entry opens for editing: its notes, newest first, one per line.

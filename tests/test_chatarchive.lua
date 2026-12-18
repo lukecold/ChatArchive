@@ -54,7 +54,7 @@ local function fresh()
     W.client = nil
     W.realmLate = nil
     W.realm, W.realmID, W.noPlayerGUID, W.guidLate = nil, nil, nil, nil
-    W.daylight, W.chatBarHidden, W.communities = nil, nil, {}
+    W.daylight, W.daylightBox, W.chatBarHidden, W.communities = nil, nil, nil, {}
     W.regional = nil
     W.unitNameSplit = nil
     W.club = nil
@@ -1078,6 +1078,43 @@ test("with Daylight UI, ChatArchive's windows wear its look, and the lines its c
     eq(W.skinned.window[ChatArchiveNoteDialog], true, "windows made later too")
     W.Slash("share")
     eq(W.skinned.window[ChatArchiveShareFrame], true)
+end)
+
+test("with Daylight UI's chat box, the archive wears the chat panel's look and the box's font; dialogs the window look", function()
+    fresh()
+    W.daylight, W.daylightBox = true, true
+    W.Login(nil)
+    W.FlushTimers()
+    W.Run(ChatArchiveChatButton, "OnClick")
+    local panel = DaylightUI.API.GetFrame("chat")
+    local opts = W.shells[ChatArchiveFrame].opts
+    eq(opts.look, "Chat", "the chat panel's own look, not the skinned windows'")
+    eq(opts.bgAlpha, 0.6, "its background")
+    eq(opts.panel, true)
+    eq(opts.window, nil)
+    eq(opts.borderColor, nil, "not the accent a hover lit on the chat's border")
+    local box = DaylightUI.API.ChatLines("main")
+    for _, lines in ipairs({ ChatArchiveFrame.Results, ChatArchiveFrame.Blacklist.List }) do
+        eq(lines.fontFile, box.fontFile, "the font the chat box shows, not the hidden game chat frame's")
+        eq(lines.fontSize, 14)
+        eq(lines.fontFlags, "")
+        eq(lines.shadowY, -1, "its shadow")
+        eq(lines.shadowColor[4], 0.9)
+        eq(lines.spacing, 2, "its line spacing")
+    end
+
+    ChatArchiveFrame:Hide()
+    W.shells[panel].opts = { look = "Chat", bgAlpha = 0.3, panel = true, flat = true, borderPx = 1 }
+    box:SetFont(box.fontFile, 16, "OUTLINE")
+    W.Run(ChatArchiveChatButton, "OnClick")
+    eq(W.shells[ChatArchiveFrame].opts.bgAlpha, 0.3, "a changed chat look shows on the next open")
+    eq(W.shells[ChatArchiveFrame].opts.borderPx, 1)
+    eq(ChatArchiveFrame.Results.fontSize, 16)
+    eq(ChatArchiveFrame.Results.fontFlags, "OUTLINE")
+
+    W.lineGUIDs[5] = "Player-4373-00000005"
+    note("某 人", "一件事", 5)
+    eq(W.shells[ChatArchiveNoteDialog].opts.window, "Skins", "a dialog keeps Daylight UI's window look")
 end)
 
 test("without Daylight UI the windows keep the game's look and font", function()
@@ -2472,6 +2509,32 @@ test("an English client shows no Chinese anywhere", function()
     for _, text in ipairs(texts) do
         if Plain(text):find("[\228-\233][\128-\191][\128-\191]") then error("Chinese on an English client: " .. text) end
     end
+end)
+
+test("a client in a language ChatArchive has no text for shows it in English, its buttons too", function()
+    W.locale = "deDE"
+    local ok, texts = pcall(ShownTexts, { me = "Ada Lovelace", friend = "Bram Redfen", rogue = "Silas Crow",
+        other = "Cora Vale", typed = "Dirk Stone", channel = "Handel - Sturmwind", realm = "Silbermond",
+        race = "Mensch", words = "verkaufe Erz", account = "Ada", area = "Eisenschmiede" })
+    W.locale = nil
+    if not ok then error(texts, 0) end
+    eq(#texts > 100, true, "the session showed a lot of text")
+    local all = table.concat(texts, "\n")
+    for _, shown in ipairs({ "Battle.net friend: Ada", "Playing Bram Redfen", "Note: verkaufe Erz" }) do
+        has(all, shown, "ChatArchive's own text, in English")
+    end
+    for _, text in ipairs(texts) do
+        if Plain(text):find("[\228-\233][\128-\191][\128-\191]") then error("Chinese on a German client: " .. text) end
+    end
+    local popup = StaticPopupDialogs.CHATARCHIVE_CLEAR
+    eq(popup.button1, "Yes")
+    eq(popup.button2, "No")
+    local gameWords, shown = { Ja = true, Nein = true, Annehmen = true, Abbrechen = true }, {}
+    for _, text in ipairs(texts) do
+        if gameWords[text] then error("the game's \"" .. text .. "\" on a ChatArchive button") end
+        shown[text] = true
+    end
+    eq(shown.Accept and shown.Cancel, true, "the note and share windows' buttons, in English")
 end)
 
 test("a Chinese client shows no English, except commands and the game's own terms", function()

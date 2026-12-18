@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- With Daylight UI's chat, the archive window has the chat panel's own border and background, which can
+  differ from Daylight UI's other windows, and its lines the font, size, outline, shadow and line spacing
+  of the chat as it shows (Daylight UI's own chat box included).
+- On a client in a language other than English or Chinese, ChatArchive's buttons (Yes, No, Accept, Cancel)
+  are in English like the rest of its text, instead of in the client's language.
+
 ## 1.4.0
 
 - The note of how many lines the game kept from the archive counts only the channels picked: with Whispers

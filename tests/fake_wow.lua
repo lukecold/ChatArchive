@@ -103,6 +103,12 @@ local function NewObject(kind, name)
     function methods:GetChildren() return unpack(self.children) end
     function methods:GetFont() return self.fontFile or "Fonts\\ARHei.ttf", self.fontSize or 14, self.fontFlags or "" end
     function methods:SetFont(file, size, flags) self.fontFile, self.fontSize, self.fontFlags = file, size, flags end
+    function methods:GetShadowOffset() return rawget(self, "shadowX") or 0, rawget(self, "shadowY") or 0 end
+    function methods:SetShadowOffset(x, y) self.shadowX, self.shadowY = x, y end
+    function methods:GetShadowColor() return unpack(rawget(self, "shadowColor") or { 0, 0, 0, 1 }) end
+    function methods:SetShadowColor(r, g, b, a) self.shadowColor = { r, g, b, a } end
+    function methods:GetSpacing() return rawget(self, "spacing") or 0 end
+    function methods:SetSpacing(n) self.spacing = n end
     function methods:CreateTexture()
         local texture = NewObject("Texture")
         texture.parent = self
@@ -248,6 +254,10 @@ local function InstallGlobals()
     -- Only classic clients stack the chat bar in a layout, and only mainline ones have ItemRefSetHyperlink.
     W.absent = W.client == "classic" and { ItemRefSetHyperlink = true } or { GetLayoutChildren = true }
     _G.GetLocale = function() return W.locale or "zhCN" end
+    -- The game's own words come in the client's language: W.locale "enUS", a Chinese one (the default), or
+    -- "deDE" standing for every other.
+    local lang = W.locale == "enUS" and "en" or (W.locale or "zhCN"):find("^zh") and "zh" or "de"
+    local function By(en, zh, de) return lang == "en" and en or lang == "zh" and zh or de end
     _G.time = function(t) if t then return os.time(t) end return W.now end
     _G.date = os.date
     _G.issecretvalue = IsSecret
@@ -280,6 +290,27 @@ local function InstallGlobals()
     if W.daylight then
         local panel = NewObject("Frame", "DaylightUIChatPanel")
         panel.width = 640
+        -- Its frames' shells by frame (W.shells): the chat panel's in the chat's own look, here with the
+        -- accent a hover lit on its border.
+        W.shells = { [panel] = { opts = { look = "Chat", bgAlpha = 0.6, panel = true, borderColor = { 1, 0.8, 0 } } } }
+        local Style = {
+            GetShell = function(f) return W.shells[f] end,
+            Shell = function(f, opts)
+                local shell = W.shells[f] or {}
+                shell.opts = opts
+                W.shells[f] = shell
+                return shell
+            end,
+        }
+        -- W.daylightBox: its own chat box's message list, in its own font ("Daylight" chat style).
+        local box
+        if W.daylightBox then
+            box = NewObject("ScrollingMessageFrame", "DaylightUIChatBox")
+            box:SetFont("Interface\\AddOns\\DaylightUI\\Media\\Fonts\\chat.ttf", 14, "")
+            box:SetShadowOffset(1, -1)
+            box:SetShadowColor(0, 0, 0, 0.9)
+            box:SetSpacing(2)
+        end
         -- It sets its own font on the game's chat frames. Its skin engine runs a plugin's skin as soon as
         -- it is registered (the game is past login), with its kit; W.skinned records what the kit dressed.
         DEFAULT_CHAT_FRAME:SetFont("Interface\\AddOns\\DaylightUI\\Media\\Fonts\\daylight.ttf", 15, "OUTLINE")
@@ -292,7 +323,10 @@ local function InstallGlobals()
             end
         end
         local Kit = {
-            Window = function(f) W.skinned.window[f] = true end,
+            Window = function(f)
+                W.skinned.window[f] = true
+                Style.Shell(f, { window = "Skins", quiet = true })
+            end,
             Auto = function(f)
                 W.skinned.auto[f] = true
                 walk(f)
@@ -304,8 +338,9 @@ local function InstallGlobals()
             return true
         end }
         -- Its own nameplates (W.daylightPlates), with a name part.
-        _G.DaylightUI = { API = { major = 1, minor = 17,
+        _G.DaylightUI = { Style = Style, API = { major = 1, minor = W.daylightBox and 26 or 17,
             GetFrame = function(name) if name == "chat" then return panel end end,
+            ChatLines = W.daylightBox and function(pane) if pane == "main" then return box end end or nil,
             Attach = function() return nil end,
             For = function() return view end,
             GetNameplate = function(unit) return W.daylightPlates[unit] end,
@@ -323,7 +358,7 @@ local function InstallGlobals()
     end
     _G.SlashCmdList = {}
     _G.MenuResponse = { Refresh = 2 }
-    if W.locale == "enUS" then _G.YES, _G.NO = "Yes", "No" else _G.YES, _G.NO = "是", "否" end
+    _G.YES, _G.NO = By("Yes", "是", "Ja"), By("No", "否", "Nein")
     _G.IsShiftKeyDown = function() return W.shift == true end
     -- Blizzard's tie between a message list and a MinimalScrollBar; records what it joined.
     _G.ScrollUtil = { InitScrollingMessageFrameWithScrollBar = function(list, bar, noMouseWheel)
@@ -378,7 +413,7 @@ local function InstallGlobals()
         return n
     end
     _G.GetNumGroupMembers = function() return 0 end
-    if W.locale == "enUS" then _G.ACCEPT, _G.CANCEL = "Accept", "Cancel" else _G.ACCEPT, _G.CANCEL = "接受", "取消" end
+    _G.ACCEPT, _G.CANCEL = By("Accept", "接受", "Annehmen"), By("Cancel", "取消", "Abbrechen")
     _G.ChatFrame1 = NewObject("ScrollingMessageFrame")
     W.chatFrames = { ChatFrame1 }
     _G.hooksecurefunc = function(name, fn)
@@ -480,8 +515,9 @@ local function InstallGlobals()
     _G.Ambiguate = function(name) return (name:gsub("%-" .. (W.realm or "影之哀伤") .. "$", "")) end
     -- What the client knows of a player: the class from test GUIDs like "Player-WARRIOR-9", the race from
     -- W.races; real-looking GUIDs ("Player-4373-...") are players it knows nothing of.
-    local classNames = W.locale == "enUS" and { WARRIOR = "Warrior", MAGE = "Mage", ROGUE = "Rogue", HUNTER = "Hunter" }
-        or { WARRIOR = "战士", MAGE = "法师", ROGUE = "潜行者", HUNTER = "猎人" }
+    local classNames = By({ WARRIOR = "Warrior", MAGE = "Mage", ROGUE = "Rogue", HUNTER = "Hunter" },
+        { WARRIOR = "战士", MAGE = "法师", ROGUE = "潜行者", HUNTER = "猎人" },
+        { WARRIOR = "Krieger", MAGE = "Magier", ROGUE = "Schurke", HUNTER = "Jäger" })
     _G.GetPlayerInfoByGUID = function(guid)
         local class = guid:match("^Player%-(%u+)")
         local race = W.races[guid]
@@ -491,20 +527,19 @@ local function InstallGlobals()
     _G.RAID_CLASS_COLORS = { MAGE = { colorStr = "ff3fc7eb" }, WARRIOR = { colorStr = "ffc69b6d" } }
     _G.ChatTypeInfo = setmetatable({}, { __index = function() return { r = 1, g = 0.5, b = 0.25 } end })
     -- Blizzard's own chat strings, in the client's language.
-    local english = W.locale == "enUS"
-    _G.CHAT_GUILD_GET = english and "|Hchannel:GUILD|h[Guild]|h %s: " or "|Hchannel:GUILD|h[公会]|h %s："
-    _G.CHAT_OFFICER_GET = english and "|Hchannel:OFFICER|h[Officer]|h %s: " or "|Hchannel:OFFICER|h[官员]|h %s："
-    _G.CHAT_PARTY_GET = english and "|Hchannel:PARTY|h[Party]|h %s: " or "|Hchannel:PARTY|h[小队]|h %s："
-    _G.CHAT_PARTY_LEADER_GET = english and "|Hchannel:PARTY|h[Party Leader]|h %s: " or "|Hchannel:PARTY|h[队长]|h %s："
-    _G.CHAT_RAID_GET = english and "|Hchannel:RAID|h[Raid]|h %s: " or "|Hchannel:RAID|h[团队]|h %s："
-    _G.CHAT_RAID_WARNING_GET = english and "[Raid Warning] %s: " or "[团队通知] %s："
-    _G.CHAT_INSTANCE_CHAT_GET = english and "|Hchannel:INSTANCE_CHAT|h[Instance]|h %s: " or "|Hchannel:INSTANCE_CHAT|h[副本]|h %s："
-    _G.CHAT_SAY_GET = english and "%s says: " or "%s说："
-    _G.CHAT_YELL_GET = english and "%s yells: " or "%s大喊："
-    _G.CHAT_WHISPER_GET = english and "%s whispers: " or "%s悄悄地说："
-    _G.CHAT_WHISPER_INFORM_GET = english and "To %s: " or "发送给%s："
-    _G.CHAT_BN_WHISPER_GET = english and "%s whispers: " or "%s悄悄地说："
-    _G.CHAT_BN_WHISPER_INFORM_GET = english and "To %s: " or "发送给%s："
+    _G.CHAT_GUILD_GET = By("|Hchannel:GUILD|h[Guild]|h %s: ", "|Hchannel:GUILD|h[公会]|h %s：", "|Hchannel:GUILD|h[Gilde]|h %s: ")
+    _G.CHAT_OFFICER_GET = By("|Hchannel:OFFICER|h[Officer]|h %s: ", "|Hchannel:OFFICER|h[官员]|h %s：", "|Hchannel:OFFICER|h[Offizier]|h %s: ")
+    _G.CHAT_PARTY_GET = By("|Hchannel:PARTY|h[Party]|h %s: ", "|Hchannel:PARTY|h[小队]|h %s：", "|Hchannel:PARTY|h[Gruppe]|h %s: ")
+    _G.CHAT_PARTY_LEADER_GET = By("|Hchannel:PARTY|h[Party Leader]|h %s: ", "|Hchannel:PARTY|h[队长]|h %s：", "|Hchannel:PARTY|h[Gruppenanführer]|h %s: ")
+    _G.CHAT_RAID_GET = By("|Hchannel:RAID|h[Raid]|h %s: ", "|Hchannel:RAID|h[团队]|h %s：", "|Hchannel:RAID|h[Schlachtzug]|h %s: ")
+    _G.CHAT_RAID_WARNING_GET = By("[Raid Warning] %s: ", "[团队通知] %s：", "[Schlachtzugswarnung] %s: ")
+    _G.CHAT_INSTANCE_CHAT_GET = By("|Hchannel:INSTANCE_CHAT|h[Instance]|h %s: ", "|Hchannel:INSTANCE_CHAT|h[副本]|h %s：", "|Hchannel:INSTANCE_CHAT|h[Instanz]|h %s: ")
+    _G.CHAT_SAY_GET = By("%s says: ", "%s说：", "%s sagt: ")
+    _G.CHAT_YELL_GET = By("%s yells: ", "%s大喊：", "%s schreit: ")
+    _G.CHAT_WHISPER_GET = By("%s whispers: ", "%s悄悄地说：", "%s flüstert: ")
+    _G.CHAT_WHISPER_INFORM_GET = By("To %s: ", "发送给%s：", "An %s: ")
+    _G.CHAT_BN_WHISPER_GET = By("%s whispers: ", "%s悄悄地说：", "%s flüstert: ")
+    _G.CHAT_BN_WHISPER_INFORM_GET = By("To %s: ", "发送给%s：", "An %s: ")
     _G.GetPlayerLink = function(name, text, lineID, chatType, chatTarget)
         if lineID or chatType or chatTarget then
             return FormatLink("player", text, name, lineID or 0, chatType or 0, chatTarget or "")
