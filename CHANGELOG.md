@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- A friend added in this game only (by character name, on Forever and retail) shows as a friend, with the
+  gold mark and "Friend", their level, zone and note in the right-click menu and hover, not as a "Battle.net
+  friend" named after their character. A Battle.net friend has to be on your Battle.net friends list.
+- A Battle.net friend's right-click menu, hover and archived whispers name them by their BattleTag, as the
+  friends list does.
+- Right-clicking a Battle.net name (a Battle.net whisper, the friends list) shows the character the friend is
+  on, its level and zone, and your note.
+
 ## 1.5.0
 
 - With Daylight UI's chat, the archive window has the chat panel's own border and background, which can

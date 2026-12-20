@@ -49,7 +49,7 @@ end
 
 local function fresh()
     W.now = os.time({ year = 2026, month = 11, day = 20, hour = 21, min = 0, sec = 0 })
-    W.friends = {}
+    W.friends, W.bnetStrangers = {}, nil
     W.player = nil
     W.client = nil
     W.realmLate = nil
@@ -497,7 +497,7 @@ test("Battle.net whispers keep the BattleTag and link to today's account id", fu
     W.friends = { { battleTag = "Friend#1234", accountName = "|Kq3|k", sessionID = 3 } }
     local lines = search("from:friend")
     eq(#lines, 2)
-    has(lines[1], "|HBNplayer:|Kq3|k:3:0:BN_WHISPER:0|h[|Kq3|k]|h悄悄地说：战网你好")
+    has(lines[1], "|HBNplayer:|Kq3|k:3:0:BN_WHISPER:0|h[Friend]|h悄悄地说：战网你好")
     has(lines[2], "发送给|HBNplayer:|Kq3|k:3")
     W.friends = {}
     W.Reload()
@@ -1655,6 +1655,14 @@ end
 local BNET_MARK = "|TInterface\\AddOns\\ChatArchive\\Media\\BNetFriend:0|t"
 local FRIEND_MARK = "|TInterface\\AddOns\\ChatArchive\\Media\\Friend:0|t"
 
+local function titlesOf(items)
+    local titles, entries = {}, {}
+    for _, item in ipairs(items) do
+        if item.title then titles[#titles + 1] = item.text else entries[#entries + 1] = item.text end
+    end
+    return titles, entries
+end
+
 local function befriend()
     W.friends = { { sessionID = 7, battleTag = "Owl#1234", accountName = "|Kq7|k", note = "公会的法师",
         character = { name = "托达克 火锻", guid = "Player-HUNTER-21", level = 60, area = "铁炉堡" } } }
@@ -1683,7 +1691,7 @@ test("a Battle.net friend's characters stay known when they are offline or on an
     W.Reload()
     eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21"), "托达克 火锻 " .. BNET_MARK, "offline")
     local lines = hover("托达克 火锻", 21)
-    eq(lines[2], "战网好友：|Kq7|k")
+    eq(lines[2], "战网好友：Owl")
     eq(lines[3], "备注：公会的法师", "no level or zone while offline")
 
     W.friends[1].character = { name = "小号 火锻", guid = "Player-MAGE-24", level = 20, area = "暴风城" }
@@ -1705,7 +1713,7 @@ test("hovering a friend's name says who they are: the Battle.net account or frie
     befriend()
     local lines = hover("托达克 火锻", 21)
     eq(lines[1], "托达克 火锻 猎人", "with the class the client knows")
-    eq(lines[2], "战网好友：|Kq7|k")
+    eq(lines[2], "战网好友：Owl")
     eq(lines[3], "60 级，铁炉堡")
     eq(lines[4], "备注：公会的法师")
     lines = hover("老王 隔壁", 22)
@@ -1724,7 +1732,7 @@ test("a friend's right-click menu says who they are, where Daylight UI's chat gi
     for _, item in ipairs(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = 21 })) do
         if item.title then titles[#titles + 1] = item.text end
     end
-    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r", "in the friends list's colour for Battle.net names")
+    eq(titles[1], "|cff82c5ff战网好友：Owl|r", "in the friends list's colour for Battle.net names")
     eq(titles[2], "60 级，铁炉堡")
     eq(titles[3], "备注：公会的法师")
     titles = {}
@@ -1741,24 +1749,17 @@ end)
 test("friend info and the lists in the guild and community windows' menus, and in a chat menu with no line to ask", function()
     fresh()
     befriend()
-    local function titlesOf(items)
-        local titles, entries = {}, {}
-        for _, item in ipairs(items) do
-            if item.title then titles[#titles + 1] = item.text else entries[#entries + 1] = item.text end
-        end
-        return titles, entries
-    end
     local titles, entries = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
         { name = "老王 隔壁", guid = "Player-WARRIOR-22", clubMemberInfo = { presence = Enum.ClubMemberPresence.Online } }))
     eq(titles[1], "|cfffee15c游戏好友|r", "the guild roster")
     eq(entries[1], "记一件好事")
     titles = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_WOW_MEMBER",
         { name = "托达克 火锻", guid = "Player-HUNTER-21", clubMemberInfo = { presence = Enum.ClubMemberPresence.Online } }))
-    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r", "a community's member list")
+    eq(titles[1], "|cff82c5ff战网好友：Owl|r", "a community's member list")
     -- The chat's own menu when the client no longer answers for the line: the GUID that last spoke as that name.
     W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21")
     titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = "999" }))
-    eq(titles[1], "|cff82c5ff战网好友：|Kq7|k|r")
+    eq(titles[1], "|cff82c5ff战网好友：Owl|r")
     local _, offline = titlesOf(W.UnitMenu("MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
         { name = "老王 隔壁", guid = "Player-WARRIOR-22", clubMemberInfo = { presence = Enum.ClubMemberPresence.Offline } }))
     for _, text in ipairs(offline) do
@@ -1773,7 +1774,7 @@ test("a Battle.net whisper shows the friend's Battle.net note, in chat and in th
         "in chat: the character they are on, then the note")
     eq(W.ChatName("CHAT_MSG_BN_WHISPER_INFORM", "|Kq7|k", "|Kq7|k", nil, 32, 7), "|Kq7|k（托达克 火锻，公会的法师）")
     W.Chat("BN_WHISPER", "在吗", "|Kq7|k", { bnSenderID = 7 })
-    has(search("")[1], "|h[|Kq7|k（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "the archive: the character then, and the note")
+    has(search("")[1], "|h[Owl（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "the archive: the character then, and the note")
     W.friends[1].note = ""
     eq(W.ChatName("CHAT_MSG_BN_WHISPER", "|Kq7|k", "|Kq7|k", nil, 33, 7), "|Kq7|k（托达克 火锻）")
     W.friends[1].character = nil
@@ -1783,7 +1784,7 @@ test("a Battle.net whisper shows the friend's Battle.net note, in chat and in th
     W.friends[1].note = "公会的法师"
     GameTooltip.lines = {}
     W.Run(ChatArchiveFrame.Results, "OnHyperlinkEnter", "BNplayer:|Kq7|k:7:0:BN_WHISPER:0")
-    eq(GameTooltip.lines[1], "战网好友：|Kq7|k")
+    eq(GameTooltip.lines[1], "战网好友：Owl")
     eq(GameTooltip.lines[2], "正在玩 托达克 火锻")
     eq(GameTooltip.lines[3], "60 级，铁炉堡")
     eq(GameTooltip.lines[4], "备注：公会的法师")
@@ -1799,13 +1800,71 @@ test("an archived Battle.net whisper keeps the character the friend was on then,
     W.friends[1].character = { name = "吉安娜", guid = "Player-MAGE-24", level = 70, area = "达拉然" }
     W.Reload()
     local lines = search("")
-    has(lines[1], "|h[|Kq7|k（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "not the character they are on now")
-    has(lines[2], "发送给|HBNplayer:|Kq7|k:7:0:BN_WHISPER:0|h[|Kq7|k（托达克 火锻，公会的法师）]|h：在的",
+    has(lines[1], "|h[Owl（托达克 火锻，公会的法师）]|h悄悄地说：在吗", "not the character they are on now")
+    has(lines[2], "发送给|HBNplayer:|Kq7|k:7:0:BN_WHISPER:0|h[Owl（托达克 火锻，公会的法师）]|h：在的",
         "a whisper sent: the character of the friend whispered to")
-    has(lines[3], "|h[|Kq7|k（公会的法师）]|h悄悄地说：下线了", "out of WoW then: the note alone")
+    has(lines[3], "|h[Owl（公会的法师）]|h悄悄地说：下线了", "out of WoW then: the note alone")
     W.friends = {}
     W.Reload()
     has(search("")[1], "[Owl（托达克 火锻）]悄悄地说：在吗", "no longer a friend: the BattleTag's name and the character")
+end)
+
+test("a friend in this game only is a friend with the friend mark, level, zone and note; a record off the friends list is none", function()
+    fresh()
+    befriend()
+    W.bnetStrangers = { ["Player-PRIEST-30"] = { name = "多娜 斯莱特林", level = 60, area = "灼热峡谷", note = "一起打过黑上", title = true },
+        ["Player-MAGE-31"] = { name = "路人 甲" } }
+    W.lineGUIDs[30], W.lineGUIDs[31] = "Player-PRIEST-30", "Player-MAGE-31"
+    eq(W.ChatName("CHAT_MSG_WHISPER", "多娜 斯莱特林", "多娜 斯莱特林", "Player-PRIEST-30", 30), "多娜 斯莱特林 " .. FRIEND_MARK)
+    local titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "多娜 斯莱特林", lineID = 30 }))
+    eq(table.concat(titles, " / "), "|cfffee15c游戏好友|r / 60 级，灼热峡谷 / 备注：一起打过黑上",
+        "not 战网好友 with the character's name")
+    eq(hover("多娜 斯莱特林", 30)[2], "游戏好友")
+    eq(W.ChatName("CHAT_MSG_WHISPER", "路人 甲", "路人 甲", "Player-MAGE-31", 31), "路人 甲")
+    eq(#titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "路人 甲", lineID = 31 })), 0)
+    titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = 21 }))
+    eq(titles[1], "|cff82c5ff战网好友：Owl|r", "a Battle.net friend's menu names their BattleTag, not the name the client gives the account")
+end)
+
+test("a friend in this game only whose record by character says neither kind nor BattleTag is told by the friends list's", function()
+    fresh()
+    befriend()
+    W.friends[1].title, W.friends[1].taglessByGUID = true, true
+    eq(W.ChatName("CHAT_MSG_WHISPER", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21", 21), "托达克 火锻 " .. FRIEND_MARK)
+    local titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = 21 }))
+    eq(table.concat(titles, " / "), "|cfffee15c游戏好友|r / 60 级，铁炉堡 / 备注：公会的法师", "not 战网好友 with a BattleTag the list never shows")
+    W.friends[1].character.guid = "Player-HUNTER-99"
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21", 22), "托达克 火锻 " .. FRIEND_MARK,
+        "still a friend in this game once on another character")
+end)
+
+test("a friend whose character the client reports without a BattleTag is still a friend, named by the account's", function()
+    fresh()
+    befriend()
+    W.friends[1].taglessByGUID = true
+    eq(W.ChatName("CHAT_MSG_WHISPER", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21", 21), "托达克 火锻 " .. BNET_MARK)
+    local titles = titlesOf(W.UnitMenu("MENU_UNIT_FRIEND", { name = "托达克 火锻", lineID = 21 }))
+    eq(titles[1], "|cff82c5ff战网好友：Owl|r", "the BattleTag from the account's own record, not the character's name")
+    eq(titles[#titles], "备注：公会的法师")
+    W.friends[1].character.guid = "Player-HUNTER-99"
+    eq(W.ChatName("CHAT_MSG_SAY", "托达克 火锻", "托达克 火锻", "Player-HUNTER-21", 22), "托达克 火锻 " .. BNET_MARK,
+        "remembered under the BattleTag once on another character")
+end)
+
+test("a Battle.net name's menu says which character the friend is on, and nothing when there is nothing to say", function()
+    fresh()
+    befriend()
+    local items = W.UnitMenu("MENU_UNIT_BN_FRIEND", { name = "|Kq7|k", bnetIDAccount = 7 })
+    local titles, entries = titlesOf(items)
+    eq(table.concat(titles, " / "), "正在玩 托达克 火锻 / 60 级，铁炉堡 / 备注：公会的法师")
+    eq(#entries, 0, "no list entries: the lists are kept by character")
+    W.friends[1].character = nil
+    titles = titlesOf(W.UnitMenu("MENU_UNIT_BN_FRIEND_OFFLINE", { name = "|Kq7|k", bnetIDAccount = 7 }))
+    eq(table.concat(titles, " / "), "备注：公会的法师", "out of WoW: no character, level or zone")
+    W.friends[1].note = ""
+    items = W.UnitMenu("MENU_UNIT_BN_FRIEND_OFFLINE", { name = "|Kq7|k", bnetIDAccount = 7 })
+    eq(#items, 0)
+    eq(items.dividers, nil, "not even a divider")
 end)
 
 test("the archive marks friends' lines too", function()
@@ -2412,7 +2471,7 @@ local function ShownTexts(fx)
     local L = ns.L
     W.lineGUIDs[71], W.lineGUIDs[72] = "Player-MAGE-71", "Player-ROGUE-72"
     W.races["Player-MAGE-71"] = fx.race
-    W.friends = { { sessionID = 9, battleTag = "Tag#1", accountName = fx.account, note = fx.words,
+    W.friends = { { sessionID = 9, battleTag = fx.account .. "#1", accountName = fx.account, note = fx.words,
         character = { name = fx.friend, guid = "Player-MAGE-71", level = 30, area = fx.area } } }
     W.friendList = { { name = fx.rogue, guid = "Player-ROGUE-72", level = 20, area = fx.area, notes = fx.words } }
     W.Chat("BN_WHISPER", fx.words, fx.account, { bnSenderID = 9 })

@@ -210,15 +210,16 @@ local function PlayerLink(name, class, bare, guid)
     return ns.Social.PlayerLink(name, text, guid)
 end
 
--- `character`: the one the friend was on when the line was recorded.
+-- `character`: the one the friend was on when the line was recorded. Shown by the BattleTag without its
+-- number, as menus name a friend; the link keeps the account name the game whispers to.
 local function BNLink(tag, character)
     if not bnByTag then Query.RefreshFriends() end
     local info = tag and bnByTag[tag]
+    local short = tag and tag:gsub("#%d+$", "") or L.UNKNOWN_BN
     if info and info.accountName and info.bnetAccountID and GetBNPlayerLink then
-        local shown = ns.Social.WithBNetNote(info.accountName, info.bnetAccountID, character)
+        local shown = ns.Social.WithBNetNote(short, info.bnetAccountID, character)
         return GetBNPlayerLink(info.accountName, "[" .. shown .. "]", info.bnetAccountID, 0, "BN_WHISPER", 0)
     end
-    local short = tag and tag:gsub("#%d+$", "") or L.UNKNOWN_BN
     if character then short = L.BNET_NOTE:format(short, character) end
     return "[" .. short .. "]"
 end

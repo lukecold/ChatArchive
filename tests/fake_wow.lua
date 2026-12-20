@@ -452,6 +452,7 @@ local function InstallGlobals()
     _G.IsControlKeyDown = function() return W.ctrl == true end
     -- The addon reads Enum.ClubMemberPresence by name; the numbers here are the fake's own.
     _G.Enum = { ClubMemberPresence = { Unknown = 0, Online = 1, OnlineMobile = 2, Offline = 3, Away = 4, Busy = 5 },
+        BattleNetFriendLevel = { BattleTag = 1, RealID = 2, Title = 3 },
         SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8,
         AddOnMessageLockdown = 11, TargetOffline = 12 } }
     -- A stand-in for CBOR, deflate and base64 with the same contract: round-trips plain tables, and
@@ -556,7 +557,8 @@ local function InstallGlobals()
     -- level, area } while they play a WoW character }.
     local function Account(f)
         local c = f.character
-        return { bnetAccountID = f.sessionID, battleTag = f.battleTag, accountName = f.accountName, note = f.note or "",
+        return { bnetAccountID = f.sessionID, battleTag = f.battleTag, accountName = f.accountName, note = f.note or "", isFriend = true,
+            friendLevel = f.title and Enum.BattleNetFriendLevel.Title or Enum.BattleNetFriendLevel.BattleTag,
             gameAccountInfo = c and { clientProgram = "WoW", isOnline = true, characterName = c.name, playerGuid = c.guid,
                 characterLevel = c.level, areaName = c.area } or { clientProgram = "" } }
     end
@@ -568,9 +570,26 @@ local function InstallGlobals()
             local f = W.friends[i]
             return f and Account(f)
         end,
-        -- A Battle.net friend playing the character with this GUID.
+        -- A Battle.net friend playing the character with this GUID. W.bnetStrangers[guid]: a record with no
+        -- BattleTag and the character's name, of an account not on the Battle.net friends list; with title, a
+        -- friend in this game only (friendLevel Title).
+        -- f.taglessByGUID: this lookup's record of them has no BattleTag or friend level, and the character's name.
+        -- f.title: a friend in this game only, as the friends list's record says.
         GetAccountInfoByGUID = function(guid)
-            for _, f in ipairs(W.friends) do if f.character and f.character.guid == guid then return Account(f) end end
+            for _, f in ipairs(W.friends) do
+                if f.character and f.character.guid == guid then
+                    local a = Account(f)
+                    if f.taglessByGUID then a.battleTag, a.accountName, a.friendLevel = "", f.character.name, nil end
+                    return a
+                end
+            end
+            local c = W.bnetStrangers and W.bnetStrangers[guid]
+            if c then
+                return { bnetAccountID = 99, battleTag = "", accountName = c.name, note = c.note or "", isFriend = true,
+                    friendLevel = c.title and Enum.BattleNetFriendLevel.Title or nil,
+                    gameAccountInfo = { clientProgram = "WoW", isOnline = true, characterName = c.name, playerGuid = guid,
+                        characterLevel = c.level, areaName = c.area } }
+            end
         end,
     }
     _G.FRIENDS_BNET_NAME_COLOR = { GetRGB = function() return 0.510, 0.773, 1.0 end }
@@ -747,7 +766,7 @@ local function MenuRoot(items)
     function root:CreateCheckbox(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
     function root:CreateButton(text, onClick) add(text, nil, onClick) end
     function root:CreateTitle(text) table.insert(items, { text = text, title = true }) end
-    function root:CreateDivider() end
+    function root:CreateDivider() items.dividers = (items.dividers or 0) + 1 end
     return root
 end
 

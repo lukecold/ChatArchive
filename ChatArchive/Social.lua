@@ -535,39 +535,69 @@ end
 
 -- A friend's account by BattleTag, which stays while the account id is the session's; the friends list is
 -- read again after it changes, noting the character each friend is on.
-local accountIDs
-local function AccountOfTag(tag)
-    if not accountIDs then
-        accountIDs = {}
-        for i = 1, BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo and BNGetNumFriends() or 0 do
-            local account = C_BattleNet.GetFriendAccountInfo(i)
-            local t = account and Text(account.battleTag)
-            if t then
-                accountIDs[t] = account.bnetAccountID
-                local game = account.gameAccountInfo
-                if game and game.clientProgram == "WoW" then Remember(Plain(game.playerGuid), account) end
-            end
+local accountIDs, friendIDs   -- BattleTag -> account id, account id -> true
+local function ReadFriends()
+    if accountIDs then return end
+    accountIDs, friendIDs = {}, {}
+    for i = 1, BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo and BNGetNumFriends() or 0 do
+        local account = C_BattleNet.GetFriendAccountInfo(i)
+        local t = account and Text(account.battleTag)
+        if t then
+            accountIDs[t], friendIDs[account.bnetAccountID] = account.bnetAccountID, true
+            local game = account.gameAccountInfo
+            if game and game.clientProgram == "WoW" then Remember(Plain(game.playerGuid), account) end
         end
     end
+end
+
+local function AccountOfTag(tag)
+    ReadFriends()
     local id = accountIDs[tag]
     return id and C_BattleNet.GetAccountInfoByID(id)
 end
-function Social.FriendsChanged() accountIDs = nil end
+function Social.FriendsChanged() accountIDs, friendIDs = nil, nil end
+
+-- A Battle.net friend's account from GetAccountInfoByGUID's record: only an account on the friends list counts,
+-- by its own record.
+local function FriendAccount(account)
+    local id = account and Plain(account.bnetAccountID)
+    if type(id) ~= "number" then return nil end
+    ReadFriends()
+    return friendIDs[id] and C_BattleNet.GetAccountInfoByID(id) or nil
+end
+
+-- A friend in this game only (Forever and retail add friends by character name this way): a Battle.net record
+-- with no BattleTag, named after the character, which the friends list shows apart (FriendsListUtil.IsTitleFriend).
+local function IsTitleFriend(account)
+    local levels = Enum and Enum.BattleNetFriendLevel
+    return account ~= nil and levels ~= nil and Plain(account.friendLevel) == levels.Title and Plain(account.isFriend) ~= false
+end
+
+-- A Battle.net friend as the friends list knows them: the BattleTag without its number, else the name the
+-- client gives the account.
+local function TagName(account)
+    local tag = Text(account.battleTag)
+    if not tag then return Text(account.accountName) or L.UNKNOWN_NAME end
+    if BNet_GetTruncatedBattleTag then return BNet_GetTruncatedBattleTag(tag) end
+    return (tag:gsub("#%d+$", ""))
+end
 
 -- "bnet" and the Battle.net account when a Battle.net friend plays this character or was seen playing it,
--- else "wow" when the character is on the friends list, else nil: the game's own order
--- (SocialQueueUtil_GetRelationshipInfo).
+-- else "wow" when it is a friend in this game only (with that account) or on the friends list, else nil: the
+-- game's own order (SocialQueueUtil_GetRelationshipInfo).
 function Social.FriendOf(name, guid)
     guid = Plain(guid)
     if not IsPlayerGUID(guid) or Store.IsOwnCharacter(Plain(name), guid) then return nil end
-    local account = C_BattleNet and C_BattleNet.GetAccountInfoByGUID and C_BattleNet.GetAccountInfoByGUID(guid)
-    if account then
-        Remember(guid, account)
-        return "bnet", account
+    -- The record by GUID may not say which kind of friend it is; the friends list's record of the account does.
+    local record = C_BattleNet and C_BattleNet.GetAccountInfoByGUID and C_BattleNet.GetAccountInfoByGUID(guid)
+    local account = FriendAccount(record)
+    if account then Remember(guid, account) end
+    account = account or (IsTitleFriend(record) and record)
+    if not account then
+        local tag = Store.BNetCharacters()[guid]
+        account = tag and AccountOfTag(tag)
     end
-    local tag = Store.BNetCharacters()[guid]
-    account = tag and AccountOfTag(tag)
-    if account then return "bnet", account end
+    if account then return IsTitleFriend(account) and "wow" or "bnet", account end
     if not (C_FriendList and C_FriendList.IsFriend) then return nil end
     if C_FriendList.IsLegacyFriendSystemEnabled and not C_FriendList.IsLegacyFriendSystemEnabled() then return nil end
     if C_FriendList.IsFriend(guid) then return "wow" end
@@ -603,22 +633,21 @@ function Social.WithBNetNote(name, bnetAccountID, character)
     return L.BNET_NOTE:format(name, table.concat(parts, L.SEPARATOR))
 end
 
--- Who a friend is, as lines { text, r, g, b }: the Battle.net account and the character it is on when that
--- is another (or the account is all that is known), the level and zone of the character they are on, and
--- the note kept on them.
+-- Who a friend is, as lines { text, r, g, b }: the Battle.net account by its BattleTag (or "Friend" for a
+-- friend in this game only) and the character it is on when that is another (or the account is all that is
+-- known), the level and zone of the character they are on, and the note kept on them.
 local function FriendLines(kind, account, guid)
     local color = _G[FRIEND_KINDS[kind].color]
     local r, g, b
     if color and color.GetRGB then r, g, b = color:GetRGB() end
     local lines, level, area, note = {}, nil, nil, nil
-    if kind == "bnet" then
-        local who = Text(account.accountName) or Text(account.battleTag) or L.UNKNOWN_NAME
-        lines[1] = { L.FRIEND_BNET:format(who), r, g, b }
+    if account then
+        lines[1] = { kind == "bnet" and L.FRIEND_BNET:format(TagName(account)) or L.FRIEND_WOW, r, g, b }
         local game = account.gameAccountInfo or {}
         local here = guid ~= nil and Plain(game.playerGuid) == guid
         local playing = Store.PlayingCharacter(account)
         if playing and not here then lines[#lines + 1] = { L.FRIEND_PLAYING:format(playing), 1, 1, 1 } end
-        if here or not guid then level, area = game.characterLevel, Text(game.areaName) end
+        if here or (not guid and playing) then level, area = game.characterLevel, Text(game.areaName) end
         note = Text(account.note)
     else
         lines[1] = { L.FRIEND_WOW, r, g, b }
@@ -646,7 +675,7 @@ local function ShowAccountTooltip(owner, link)
     if not account then return end
     GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
     GameTooltip:ClearLines()
-    AddFriendLines(GameTooltip, "bnet", account)
+    AddFriendLines(GameTooltip, IsTitleFriend(account) and "wow" or "bnet", account)
     GameTooltip:Show()
     Social.tooltipShown = true
 end
@@ -888,6 +917,19 @@ local function ShowPrompt(kind, name, guid)
 end
 Social.ShowPrompt = ShowPrompt
 
+-- A Battle.net name's menu (a Battle.net whisper, the friends list) says which character the friend is on, as a
+-- character's menu names the account. Titles only: the lists are kept by character.
+function Social.ModifyBNetMenu(_, rootDescription, contextData)
+    local id = contextData and Plain(contextData.bnetIDAccount)
+    local account = type(id) == "number" and C_BattleNet and C_BattleNet.GetAccountInfoByID and C_BattleNet.GetAccountInfoByID(id)
+    if not account then return end
+    local lines = FriendLines("bnet", account)
+    table.remove(lines, 1)
+    if #lines == 0 then return end
+    rootDescription:CreateDivider()
+    for _, line in ipairs(lines) do rootDescription:CreateTitle(line[1]) end
+end
+
 function Social.ModifyMenu(_, rootDescription, contextData)
     local name, guid = MenuTarget(contextData or {})
     if not name then return end
@@ -955,6 +997,7 @@ if ChatFrameUtil and ChatFrameUtil.AddSenderNameFilter then
 end
 if Menu and Menu.ModifyMenu then
     for _, tag in ipairs(MENU_TAGS) do Menu.ModifyMenu(tag, Social.ModifyMenu) end
+    for _, tag in ipairs({ "MENU_UNIT_BN_FRIEND", "MENU_UNIT_BN_FRIEND_OFFLINE" }) do Menu.ModifyMenu(tag, Social.ModifyBNetMenu) end
 end
 
 local frame = CreateFrame("Frame")
