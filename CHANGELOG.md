@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - A friend added in this game only (by character name, on Forever and retail) shows as a friend, with the
   gold mark and "Friend", their level, zone and note in the right-click menu and hover, not as a "Battle.net
