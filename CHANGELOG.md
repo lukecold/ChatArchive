@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
 
 - A Copy button under the archive's results opens them as plain text, selected for Ctrl+C (Cmd+C on a Mac):
   all of them, or the 500 around the line in view.
