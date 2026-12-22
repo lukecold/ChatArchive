@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A Copy button under the archive's results opens them as plain text, selected for Ctrl+C (Cmd+C on a Mac):
+  all of them, or the 500 around the line in view.
+- The character menu stays inside the archive window when a long channel name is picked: the channel filter
+  keeps to the room left of it and cuts the name off.
+
 ## 1.6.0
 
 - A friend added in this game only (by character name, on Forever and retail) shows as a friend, with the

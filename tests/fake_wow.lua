@@ -51,6 +51,8 @@ local function NewObject(kind, name)
         table.insert(self.history, self.text)
     end
     function methods:GetText() return self.text end
+    function methods:SetFocus() self.focused = true end
+    function methods:HighlightText() self.highlighted = true end
     function methods:GetTextWidth() return 7 * #(self.text or "") end
     methods.GetStringWidth = methods.GetTextWidth
     function methods:SetJustifyH(j) self.justifyH = j end

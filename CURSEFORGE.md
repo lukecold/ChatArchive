@@ -11,7 +11,8 @@ finds any of it in seconds, and remembers the players worth remembering.
 - **Search from the chat frame**: click the magnifying glass on the chat frame's button bar, or type
   `/cha`. A panel opens above your chat tabs. Filter by text, sender, channel and date range, or click a
   channel's name in a line to see that channel alone. Clear a search and you stay at the line you were
-  reading, with everything around it. Scroll bar; Ctrl+wheel turns a page, Shift+wheel jumps to an end.
+  reading, with everything around it. Scroll bar; Ctrl+wheel turns a page, Shift+wheel jumps to an end. Copy
+  opens the results as plain text, ready for Ctrl+C.
 - **Works like the chat frame**: click a name to whisper, right-click for the player menu, Shift-click to
   look them up with `/who`, and hover item, quest and achievement links for tooltips.
 - **Shared between your characters**: guild and channel chat heard by one character shows up for your
@@ -90,7 +91,7 @@ Free software under the GNU General Public License v3.0 or later.
 ## 聊天记录
 
 - **按需记录**：公会、官员、小队、团队、副本、密语、战网密语、说、大喊、表情、所有编号频道和自定义频道，以及你加入的社区，每一类、每个频道都可以单独关闭。
-- **在聊天框上直接搜索**：点聊天框按钮栏上的放大镜，或输入 `/cha`，聊天标签上方会弹出面板，可按关键词、发言人、频道和日期筛选，点消息前的频道名可只看这个频道。取消搜索后停在刚才看的那条，前后消息都在；有滚动条，Ctrl+滚轮翻页，Shift+滚轮直达最早或最新。
+- **在聊天框上直接搜索**：点聊天框按钮栏上的放大镜，或输入 `/cha`，聊天标签上方会弹出面板，可按关键词、发言人、频道和日期筛选，点消息前的频道名可只看这个频道。取消搜索后停在刚才看的那条，前后消息都在；有滚动条，Ctrl+滚轮翻页，Shift+滚轮直达最早或最新。「复制」把搜索结果变成纯文本，按 Ctrl+C 即可复制。
 - **和聊天框一样好用**：左键名字密语，右键打开玩家菜单，Shift 点名字用 `/who` 查询，物品、任务、成就链接可以悬停查看。
 - **多角色共享**：一个角色在公会或频道里记下的聊天，同公会、同频道的其他角色也能看到，只存一份；战网密语全账号可见。说、小队、密语只属于当时在场的角色。
 - **多个服务器互不影响**：每个服务器的记录各自独立，条数上限分别计算；删除记录只删当前服务器。

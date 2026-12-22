@@ -185,12 +185,93 @@ end
 local shownRows = {}   -- the archive row of each line in the results, oldest first
 local anchorRow        -- the row to keep in view when the search refreshing now was cleared
 
+-- Which of the results' lines is at the middle of what they show now.
+local function MiddleIndex()
+    local box, n = frame.Results, #shownRows
+    local k = n - box:GetScrollOffset() - math.floor(box:GetNumVisibleLines() / 2)
+    return math.max(1, math.min(n, k))
+end
+
 -- The row at the middle of what the results show now.
 local function MiddleRow()
-    local box, n = frame.Results, #shownRows
-    if n == 0 then return nil end
-    local k = n - box:GetScrollOffset() - math.floor(box:GetNumVisibleLines() / 2)
-    return shownRows[math.max(1, math.min(n, k))]
+    if #shownRows == 0 then return nil end
+    return shownRows[MiddleIndex()]
+end
+
+-- Copying: the results can't be selected, so their lines open as plain text in a box of their own. ---------
+
+local COPY_LINES = 500   -- most lines the box takes, around the one in view
+local copyFrame
+
+-- A line as it reads: no colours, marks, textures or atlases, links as their words.
+local function PlainText(text)
+    text = text:gsub("||", "\1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+        :gsub("|H.-|h(.-)|h", "%1"):gsub(" ?|T.-|t", ""):gsub(" ?|A.-|a", ""):gsub("|K.-|k", "")
+    return (text:gsub("\1", "|"))
+end
+
+local function BuildCopy()
+    local width, height = 640, 420
+    copyFrame = CreateFrame("Frame", "ChatArchiveCopyFrame", UIParent, "ButtonFrameTemplate")
+    if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(copyFrame) end
+    if copyFrame.Inset then copyFrame.Inset:Hide() end
+    copyFrame:SetSize(width, height)
+    copyFrame:SetPoint("CENTER")
+    copyFrame:SetFrameStrata("DIALOG")
+    copyFrame:SetToplevel(true)
+    copyFrame:SetMovable(true)
+    copyFrame:EnableMouse(true)
+    copyFrame:RegisterForDrag("LeftButton")
+    copyFrame:SetScript("OnDragStart", copyFrame.StartMoving)
+    copyFrame:SetScript("OnDragStop", copyFrame.StopMovingOrSizing)
+    copyFrame:SetClampedToScreen(true)
+    if copyFrame.SetTitle then copyFrame:SetTitle(L.COPY_TITLE) end
+    tinsert(UISpecialFrames, "ChatArchiveCopyFrame")
+
+    local hint = copyFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", 18, -32)
+    hint:SetPoint("RIGHT", -18, 0)
+    hint:SetJustifyH("LEFT")
+    copyFrame.Hint = hint
+
+    local scroll = CreateFrame("ScrollFrame", nil, copyFrame, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 16, -52)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 16)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject(ChatFontNormal)
+    edit:SetWidth(width - 60)
+    edit:SetScript("OnEscapePressed", function() copyFrame:Hide() end)
+    -- Read-only: the text opens selected, so a key pressed would replace it.
+    edit:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and copyFrame.text then self:SetText(copyFrame.text) self:HighlightText() end
+    end)
+    scroll:SetScrollChild(edit)
+    copyFrame.Edit = edit
+    UI.Skin(copyFrame)
+end
+
+-- The results' lines in the copy box, selected: all of them, or the COPY_LINES around the one in view.
+local function OpenCopy()
+    local n = #shownRows
+    if n == 0 then return end
+    local first, last = 1, n
+    if n > COPY_LINES then
+        first = math.max(1, math.min(n - COPY_LINES + 1, MiddleIndex() - math.floor(COPY_LINES / 2)))
+        last = first + COPY_LINES - 1
+    end
+    local lines = {}
+    for k = first, last do lines[#lines + 1] = PlainText((Query.Format(shownRows[k], currentFilter))) end
+    if not copyFrame then BuildCopy() end
+    local key = IsMacClient and IsMacClient() and "Cmd+C" or "Ctrl+C"
+    copyFrame.Hint:SetText(n > COPY_LINES and L.COPY_HINT_PART:format(#lines, n, key) or L.COPY_HINT:format(#lines, key))
+    UI.ChatFont(copyFrame.Edit)
+    copyFrame.text = table.concat(lines, "\n")
+    copyFrame.Edit:SetText(copyFrame.text)
+    copyFrame:Show()
+    copyFrame.Edit:SetFocus()
+    copyFrame.Edit:HighlightText()
 end
 
 -- The first line at or after the row, in the middle of the results.
@@ -213,6 +294,7 @@ local function Show(results, filter)
     end
     if anchorRow then CenterOn(anchorRow) else box:ScrollToBottom() end
     anchorRow = nil
+    frame.Copy:SetEnabled(#shownRows > 0)
     if #results == 0 then
         frame.Status:SetText(L.NO_RESULTS)
     elseif #results > MAX_SHOWN then
@@ -725,8 +807,8 @@ local function Build()
     tinsert(UISpecialFrames, "ChatArchiveFrame")
 
     -- Along the bottom bar right of the status line, as the game's windows of this kind have theirs: up in
-    -- the title bar they sat on its edge, and under its art in the default UI. Reset goes last, leaving no
-    -- gap on the pages without it.
+    -- the title bar they sat on its edge, and under its art in the default UI. Reset and Copy go last, leaving
+    -- no gap on the pages without them.
     local function Fit(button) button:SetWidth(math.max(56, button:GetTextWidth() + 20)) end
     local settingsButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     settingsButton:SetHeight(18)
@@ -750,6 +832,14 @@ local function Build()
     reset:SetScript("OnClick", function() UI.SetFields({}) end)
     frame.Reset = reset
 
+    local copy = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    copy:SetHeight(18)
+    copy:SetPoint("RIGHT", reset, "LEFT", -4, 0)
+    copy:SetText(L.COPY)
+    Fit(copy)
+    copy:SetScript("OnClick", OpenCopy)
+    frame.Copy = copy
+
     frame.Sender = NewBox(frame, 110, L.SENDER_HINT)
     frame.Sender:SetPoint("TOPRIGHT", -12, -28)
     frame.Text = NewBox(frame, 200, L.SEARCH_HINT)
@@ -763,13 +853,25 @@ local function Build()
         box:HookScript("OnTextChanged", function(_, userInput) if userInput then RefreshSoon() end end)
     end
 
+    -- The character menu keeps to the right edge, under the sender box (the rows are 26 apart); the channel
+    -- filter fills the room left of it instead of growing with its text, which cuts off a long channel name.
+    frame.Characters = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
+    frame.Characters:SetPoint("RIGHT", frame.Sender, "RIGHT", 0, -26)
+    frame.Characters:SetWidth(130)
+
     frame.Channels = CreateFrame("DropdownButton", nil, frame, "WowStyle1FilterDropdownTemplate")
     frame.Channels:SetPoint("LEFT", frame.To, "RIGHT", 10, 0)
+    frame.Channels:SetPoint("RIGHT", frame.Characters, "LEFT", -8, 0)
+    frame.Channels.resizeToText = false
+    local label = frame.Channels.Text
+    if type(label) == "table" and label.SetPoint then
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", 10, 0)
+        label:SetPoint("RIGHT", -22, 0)
+        label:SetJustifyH("CENTER")
+    end
     frame.Channels:SetupMenu(ChannelMenu)
 
-    frame.Characters = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
-    frame.Characters:SetPoint("LEFT", frame.Channels, "RIGHT", 8, 0)
-    frame.Characters:SetWidth(130)
     selectedCharacter = Store.PlayerName()
     frame.Characters:SetupMenu(CharacterMenu)
 
@@ -797,7 +899,7 @@ local function Build()
 
     frame.Settings = BuildSettings(frame)
     frame.Blacklist = BuildBlacklist(frame)
-    local searchWidgets = { frame.Text, frame.Sender, frame.From, frame.To, frame.Channels, frame.Characters, results, reset, frame.Status }
+    local searchWidgets = { frame.Text, frame.Sender, frame.From, frame.To, frame.Channels, frame.Characters, results, reset, copy, frame.Status }
     if frame.ResultsBar then searchWidgets[#searchWidgets + 1] = frame.ResultsBar end
     frame.mode = "search"
     -- One page at a time: the search, the settings or the blacklist.
@@ -872,6 +974,7 @@ Store.OnAppend(function(row, pruned)
     if Store.Rows()[i] == row and Query.Matches(currentFilter, i) then
         frame.Results:AddMessage(Query.Format(i, currentFilter))
         shownRows[#shownRows + 1] = i
+        frame.Copy:SetEnabled(true)
     end
 end)
 

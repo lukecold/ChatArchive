@@ -1117,6 +1117,87 @@ test("with Daylight UI's chat box, the archive wears the chat panel's look and t
     eq(W.shells[ChatArchiveNoteDialog].opts.window, "Skins", "a dialog keeps Daylight UI's window look")
 end)
 
+test("the character menu keeps to the window's right edge, whatever the channel filter reads", function()
+    fresh()
+    W.Chat("CHANNEL", "有人吗", "路人 甲", { channelName = "5. 大脚世界频道 42", channelBaseName = "大脚世界频道 42" })
+    search("in:大脚世界频道 42")
+    local chars, channels = ChatArchiveFrame.Characters, ChatArchiveFrame.Channels
+    local p = chars.points[1]
+    eq(#chars.points, 1)
+    eq(p.point .. " " .. p.relPoint, "RIGHT RIGHT")
+    eq(p.rel, ChatArchiveFrame.Sender, "under the sender box, at the right edge")
+    eq(p.y, -26)
+    local right = channels.points[2]
+    eq(right.point .. " " .. right.relPoint, "RIGHT LEFT")
+    eq(right.rel, chars, "the channel filter ends where the character menu starts")
+    eq(channels.resizeToText, false, "and does not grow with a long channel name")
+end)
+
+local function linesOf(text)
+    local out = {}
+    for line in (text .. "\n"):gmatch("(.-)\n") do out[#out + 1] = line end
+    return out
+end
+
+test("the archive's results copy as plain text, already selected, from the search page only", function()
+    fresh()
+    W.Chat("GUILD", "谁要 |cffa335ee|Hitem:19019|h[Thunderfury]|h|r 便宜卖", "阿尔萨斯")
+    W.Fire("CHAT_MSG_SAY", W.Secret(), W.Secret(), "", "", "", "", 0, 0, "", 0, 5, W.Secret(), 0)
+    W.lineGUIDs[6] = "Player-MAGE-6"
+    note("吉安娜", "借过 5 金", 6)
+    W.Chat("WHISPER", "在吗", "吉安娜", { lineID = 6, guid = "Player-MAGE-6" })
+    search("")
+    W.Run(ChatArchiveFrame.Copy, "OnClick")
+    eq(ChatArchiveCopyFrame:IsShown(), true)
+    local edit = ChatArchiveCopyFrame.Edit
+    local lines = linesOf(edit:GetText())
+    eq(#lines, 3)
+    eq(lines[1], "2026-11-20 21:00 [公会] [阿尔萨斯]：谁要 [Thunderfury] 便宜卖", "links as their words, no colours")
+    has(lines[2], "2026-11-20 21:00 有 1 条消息未能记录")
+    eq(lines[3], "2026-11-20 21:00 [吉安娜]悄悄地说：在吗", "no list mark")
+    eq(ChatArchiveCopyFrame.Hint:GetText(), "已选中 3 条，按 Ctrl+C 复制。")
+    eq(rawget(edit, "focused") and rawget(edit, "highlighted"), true, "selected, ready to copy")
+    local copied = edit:GetText()
+    edit:SetText("x")
+    W.Run(edit, "OnTextChanged", true)
+    eq(edit:GetText(), copied, "a key pressed changes nothing")
+    search("不存在的词")
+    eq(ChatArchiveFrame.Copy:IsEnabled(), false, "nothing to copy")
+    W.Run(ChatArchiveFrame.Reset, "OnClick")
+    eq(ChatArchiveFrame.Copy:IsEnabled(), true)
+    W.Run(ChatArchiveFrame.SettingsButton, "OnClick")
+    eq(ChatArchiveFrame.Copy:IsShown(), false)
+end)
+
+test("a long result copies the lines around the one in view", function()
+    fresh()
+    W.Chat("GUILD", "最早的一句", "阿尔萨斯")
+    for i = 1, 600 do W.Chat("SAY", "第" .. i .. "句", "路人") end
+    search("")
+    W.Run(ChatArchiveFrame.Copy, "OnClick")
+    local lines = linesOf(ChatArchiveCopyFrame.Edit:GetText())
+    eq(#lines, 500)
+    has(lines[500], "第600句", "at the newest, the newest lines")
+    eq(ChatArchiveCopyFrame.Hint:GetText(), "已选中当前位置前后的 500 条（共 601 条），按 Ctrl+C 复制。")
+    ChatArchiveFrame.Results:ScrollToTop()
+    W.Run(ChatArchiveFrame.Copy, "OnClick")
+    lines = linesOf(ChatArchiveCopyFrame.Edit:GetText())
+    has(lines[1], "最早的一句", "scrolled to the oldest, the oldest lines")
+    has(lines[500], "第499句")
+end)
+
+test("with Daylight UI, the copy window wears its look, and its text the chat's font", function()
+    fresh()
+    W.daylight = true
+    W.Login(nil)
+    W.FlushTimers()
+    W.Chat("SAY", "复制我", "路人")
+    W.Run(ChatArchiveChatButton, "OnClick")
+    W.Run(ChatArchiveFrame.Copy, "OnClick")
+    eq(W.skinned.window[ChatArchiveCopyFrame], true)
+    eq(ChatArchiveCopyFrame.Edit.fontSize, select(2, DEFAULT_CHAT_FRAME:GetFont()))
+end)
+
 test("without Daylight UI the windows keep the game's look and font", function()
     fresh()
     DEFAULT_CHAT_FRAME:SetFont("Fonts\\ARHei.ttf", 16, "")
@@ -2503,6 +2584,7 @@ local function ShownTexts(fx)
 
     W.Slash("after:2026-13-45")
     search("")
+    W.Run(ChatArchiveFrame.Copy, "OnClick")
     gatherMenu(W.Menu(ChatArchiveFrame.Channels))
     gatherMenu(W.Menu(ChatArchiveFrame.Characters))
     W.Run(ChatArchiveFrame.SettingsButton, "OnClick")
@@ -2542,7 +2624,7 @@ end
 
 -- Commands and search keywords are the same on every client, as are /reload, Ctrl and PvP in the game.
 local SAME_IN_EVERY_LANGUAGE = {
-    cha = true, reload = true, ctrl = true, pvp = true,
+    cha = true, reload = true, ctrl = true, c = true, pvp = true,
     black = true, good = true, note = true, share = true,
     from = true, ["in"] = true, after = true, before = true,
     guild = true, officer = true, party = true, raid = true, instance = true, whisper = true, bn = true,
