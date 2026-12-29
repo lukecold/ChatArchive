@@ -622,6 +622,52 @@ function Store.Clear()
     NotifyReset()
 end
 
+-- Forgets one of the account's characters, never the logged-in one: what it alone could see is deleted, and a
+-- shared line (guild, channel, Battle.net) another of the account's characters is in stays, as heard by it.
+function Store.ForgetCharacter(name)
+    if type(name) ~= "string" or name == playerName or not characters[name] then return false end
+    local id, server = idOf[name], Store.ServerOf(name)
+    -- Heirs by name, for a choice that does not change between runs; one on the same server first, which keeps
+    -- the line in its server's count and history.
+    local others, sameServer, anyone = {}, {}, {}
+    for other in pairs(db.members) do
+        if other ~= name then others[#others + 1] = other end
+    end
+    table.sort(others)
+    for _, other in ipairs(others) do
+        local same = server ~= nil and Store.ServerOf(other) == server
+        for scope in pairs(db.members[other]) do
+            if same then sameServer[scope] = sameServer[scope] or other end
+            anyone[scope] = anyone[scope] or other
+        end
+    end
+    local kept = {}
+    for _, row in ipairs(rows) do
+        if not id or row[6] ~= id then
+            kept[#kept + 1] = row
+        else
+            local scope = row[10] and row[10] ~= 0 and strings[row[10]]
+            local heir = scope and not Legacy(scope) and (sameServer[scope] or anyone[scope])
+            if heir then
+                -- A sender written without a realm is of the recorder's: the heir's could be another.
+                if realmNames and row[3] ~= 0 then row[3] = Store.Intern(Store.SpeakerOf(row)) end
+                row[6] = Store.Intern(heir)
+                kept[#kept + 1] = row
+            end
+        end
+    end
+    db.rows, rows = kept, kept
+    db.members[name], db.servers[name], db.guids[name] = nil, nil, nil
+    ownGUIDs = {}
+    for _, guid in pairs(db.guids) do ownGUIDs[guid] = true end
+    Compact()
+    Survey()
+    if playerName then characters[playerName] = true end
+    Trim()
+    NotifyReset()
+    return true
+end
+
 local CHAT_EVENTS = {
     "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE",
     "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",

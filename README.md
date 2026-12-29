@@ -20,6 +20,7 @@ and Classic Era (played on Forever only so far). Needs no libraries or other add
   line to see that channel alone. Clearing a search keeps your place, with the lines around it.
 - Scroll bar; the wheel moves three lines, a page with Ctrl, to the oldest or newest line with Shift.
 - Copy: the results as plain text, ready for Ctrl+C.
+- Delete a character you no longer play: right-click it in the character menu; shared guild and channel lines stay.
 - Results work like chat: click a name to whisper, right-click for the player menu, Shift-click for `/who`.
 - Guild and channel chat is shared between your characters in the same guild or channel.
 - Each server keeps its own history and message limit.

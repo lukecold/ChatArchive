@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A character can be deleted from the archive: right-click it in the character menu and choose Delete beside it. What only
+  it could see is deleted, while guild, channel and Battle.net lines your other characters can also see stay.
+  Logging in with it again adds it back.
+
 ## 1.7.0
 
 - A Copy button under the archive's results opens them as plain text, selected for Ctrl+C (Cmd+C on a Mac):

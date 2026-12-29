@@ -359,7 +359,7 @@ local function InstallGlobals()
         table.insert(W.popups, { which = which, arg1 = arg1, arg2 = arg2, data = data })
     end
     _G.SlashCmdList = {}
-    _G.MenuResponse = { Refresh = 2 }
+    _G.MenuResponse = { Open = 1, Refresh = 2, Close = 3, CloseAll = 4 }
     _G.YES, _G.NO = By("Yes", "是", "Ja"), By("No", "否", "Nein")
     _G.IsShiftKeyDown = function() return W.shift == true end
     -- Blizzard's tie between a message list and a MinimalScrollBar; records what it joined.
@@ -755,18 +755,30 @@ function W.Warnings()
     return frame and frame.Text.history or {}
 end
 
-local function MenuRoot(items)
+local MenuRoot
+function MenuRoot(items)
     local root = {}
+    -- A button returns its description, whose own buttons make a submenu (item.children).
     local function add(text, isSelected, onSelect, data)
-        table.insert(items, {
+        local item = {
             text = text,
             selected = isSelected and isSelected(data) or false,
-            choose = function() return onSelect(data) end,
-        })
+            -- input: the menu's { buttonName } of the click, a left one when left out.
+            choose = function(input) return onSelect and onSelect(data, input or { buttonName = "LeftButton" }) end,
+            children = {},
+        }
+        table.insert(items, item)
+        local description = MenuRoot(item.children)
+        function description:AddInitializer(f) item.initializer = f end
+        function description:AddResetter(f) item.resetter = f end
+        function description:SetTooltip(f) item.tooltip = f end
+        function description:DeactivateSubmenu() item.submenuDeactivated = true end
+        function description:ForceOpenSubmenu() item.submenuOpened = true end
+        return description
     end
-    function root:CreateRadio(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
-    function root:CreateCheckbox(text, isSelected, onSelect, data) add(text, isSelected, onSelect, data) end
-    function root:CreateButton(text, onClick) add(text, nil, onClick) end
+    function root:CreateRadio(text, isSelected, onSelect, data) return add(text, isSelected, onSelect, data) end
+    function root:CreateCheckbox(text, isSelected, onSelect, data) return add(text, isSelected, onSelect, data) end
+    function root:CreateButton(text, onClick) return add(text, nil, onClick) end
     function root:CreateTitle(text) table.insert(items, { text = text, title = true }) end
     function root:CreateDivider() items.dividers = (items.dividers or 0) + 1 end
     return root

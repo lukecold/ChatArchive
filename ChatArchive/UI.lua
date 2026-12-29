@@ -99,10 +99,31 @@ local function SelectCharacter(name)
     UI.Refresh()
 end
 
--- Whose chat to show: one character of the account at a time, the logged-in one unless picked.
+local function TakeRightClicks(button) button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+local function LeftClicksOnly(button) button:RegisterForClicks("LeftButtonUp") end
+local function ForgetHint(tooltip) tooltip:AddLine(L.FORGET_HINT, 1, 1, 1, true) end
+
+-- Whose chat to show: one character of the account at a time, the logged-in one unless picked. Any other one
+-- has its actions (deleting it, CHATARCHIVE_FORGET) in a submenu that a right-click opens beside it, the menu
+-- staying open. The menu's buttons are shared with every other menu, so one takes right-clicks only while it
+-- shows a character here.
 local function CharacterMenu(_, root)
     for _, name in ipairs(Store.Characters()) do
-        root:CreateRadio(name, IsCharacter, SelectCharacter, name)
+        local radio
+        radio = root:CreateRadio(name, IsCharacter, function(_, input)
+            if input and input.buttonName == "RightButton" then
+                radio:ForceOpenSubmenu()
+                return MenuResponse.Open
+            end
+            SelectCharacter(name)
+        end, name)
+        if name ~= Store.PlayerName() then
+            radio:CreateButton(L.FORGET_ACTION, function() StaticPopup_Show("CHATARCHIVE_FORGET", name, nil, name) end)
+            radio:DeactivateSubmenu()
+            radio:AddInitializer(TakeRightClicks)
+            radio:AddResetter(LeftClicksOnly)
+            radio:SetTooltip(ForgetHint)
+        end
     end
 end
 
@@ -988,6 +1009,22 @@ ns.Social.onChange = function()
         UI.Refresh()
     end
 end
+
+StaticPopupDialogs["CHATARCHIVE_FORGET"] = {
+    text = L.FORGET_CONFIRM,
+    button1 = L.YES,
+    button2 = L.NO,
+    OnAccept = function(_, name)
+        if name == Store.PlayerName() then return end
+        -- Switched first: deleting refreshes the open search.
+        if selectedCharacter == name then selectedCharacter = Store.PlayerName() end
+        Store.ForgetCharacter(name)
+        if frame and frame.Characters.GenerateMenu then frame.Characters:GenerateMenu() end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
 
 StaticPopupDialogs["CHATARCHIVE_CLEAR"] = {
     text = L.CLEAR_CONFIRM,

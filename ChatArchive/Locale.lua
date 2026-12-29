@@ -80,6 +80,9 @@ local enUS = {
     SAVE_NOTE = "History is written to disk on logout or /reload; a crash loses this session's messages.",
     CLEAR = "Delete this server's history",
     CLEAR_CONFIRM = "Delete every message ChatArchive has recorded on this server, for all your characters here? Other servers keep theirs, and Battle.net whispers, which belong to the account, stay.",
+    FORGET_HINT = "Right-click for more, such as deleting this character.",
+    FORGET_ACTION = "Delete this character",
+    FORGET_CONFIRM = "Delete %s from ChatArchive? What only that character could see is deleted for good; guild, channel and Battle.net lines your other characters can also see stay. Logging in with it again adds it back.",
 
     -- Lists page: blacklist and good deeds ---------------------------------------------------------
     TAB_BLACK = "Blacklist",
@@ -276,6 +279,9 @@ translations.zhCN = {
     SAVE_NOTE = "记录在退出或 /reload 时写入磁盘；游戏崩溃会丢失本次会话的消息。",
     CLEAR = "删除本服务器的记录",
     CLEAR_CONFIRM = "删除聊天档案在本服务器记录的所有消息（本服务器的所有角色）？其他服务器的记录不受影响；战网密语属于整个账号，不会删除。",
+    FORGET_HINT = "右键可打开菜单，例如删除这个角色。",
+    FORGET_ACTION = "删除这个角色",
+    FORGET_CONFIRM = "从聊天档案删除 %s？只有这个角色看得到的消息会永久删除；你其他角色也看得到的公会、频道和战网消息会保留。以后再登录这个角色，会重新加入列表。",
 
     -- Lists page
     TAB_BLACK = "黑名单",
