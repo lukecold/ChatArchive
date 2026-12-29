@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 - A character can be deleted from the archive: right-click it in the character menu and choose Delete beside it. What only
   it could see is deleted, while guild, channel and Battle.net lines your other characters can also see stay.
